@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/form";
+import { NewPasswordField } from "@/components/password-field";
 import { PatientNoticeShort } from "@/components/patient-privacy-notice";
 import { Field, Input } from "@/components/ui";
 import { clinicPrivacy } from "@/lib/clinic-privacy";
@@ -7,7 +8,7 @@ import { ageFrom } from "@/lib/legal";
 import { createClient, getSession } from "@/lib/supabase/server";
 import { setPassword } from "../actions";
 
-export const metadata = { title: "Activa tu cuenta" };
+export const metadata = { title: "Activa tu cuenta", robots: { index: false } };
 
 export default async function InvitationPage() {
   const s = await getSession();
@@ -27,8 +28,7 @@ export default async function InvitationPage() {
         <h1 className="text-xl font-semibold">Crea tu contraseña</h1>
         <p className="mt-1 text-sm text-muted">{s.email}</p>
         <ActionForm action={setPassword} className="mt-5 flex flex-col gap-3">
-          <Field label="Contraseña" hint="Mínimo 8 caracteres"><Input name="password" type="password" autoComplete="new-password" minLength={8} required /></Field>
-          <Field label="Confirmar contraseña"><Input name="confirm" type="password" autoComplete="new-password" required /></Field>
+          <NewPasswordField confirmName="confirm" />
           {needsPrivacy && clinic && (
             <div className="rounded-lg bg-surface-2 p-3 text-xs leading-relaxed text-muted">
               <p className="mb-2 font-semibold text-text">Aviso de privacidad</p>

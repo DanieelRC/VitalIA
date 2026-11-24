@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LegalDoc } from "@/components/legal-doc";
 import { LEGAL } from "@/lib/legal";
 
-export const metadata = { title: "Aviso de privacidad", description: "Aviso de privacidad integral de VitalIA." };
+export const metadata = { title: "Aviso de privacidad", description: "Aviso de privacidad integral de VitalIA.", alternates: { canonical: "/privacidad" } };
 
 export default function PrivacyPage() {
   return (

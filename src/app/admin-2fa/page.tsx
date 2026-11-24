@@ -5,7 +5,7 @@ import { Alert, PageHeader } from "@/components/ui";
 import { isPlatformAdmin } from "@/lib/admin";
 import { getSession } from "@/lib/supabase/server";
 
-export const metadata = { title: "Verificación del administrador" };
+export const metadata = { title: "Verificación del administrador", robots: { index: false } };
 
 /** El panel de administración ve a todos los clientes: exige verificación en dos pasos. */
 export default async function AdminMfa() {

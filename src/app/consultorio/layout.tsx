@@ -3,6 +3,9 @@ import { requireRole } from "@/lib/supabase/server";
 import { isPlatformAdmin } from "@/lib/admin";
 import { PlanBanner } from "@/components/plan-banner";
 
+// Área privada: nunca se indexa
+export const metadata = { robots: { index: false, follow: false } };
+
 const nav = [
   { href: "/consultorio", label: "Inicio", icon: "home" },
   { href: "/consultorio/pacientes", label: "Pacientes", section: "Consulta", icon: "patients" },

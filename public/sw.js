@@ -1,6 +1,6 @@
 // Service worker mínimo: precarga del shell y caché de recursos estáticos.
 // Los datos clínicos NUNCA se guardan en caché (siempre red).
-const CACHE = "vitalia-v2";
+const CACHE = "vitalia-v3";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (e) => {
@@ -20,7 +20,7 @@ self.addEventListener("push", (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch { /* carga no válida */ }
   e.waitUntil(self.registration.showNotification(data.title || "VitalIA", {
-    body: data.body || "", tag: data.tag, icon: "/pwa-icon/192", badge: "/pwa-icon/192", data: { url: data.url || "/portal" },
+    body: data.body || "", tag: data.tag, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: data.url || "/portal" },
   }));
 });
 
@@ -41,7 +41,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/pwa-icon/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/brand/")) {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
         const copy = res.clone();

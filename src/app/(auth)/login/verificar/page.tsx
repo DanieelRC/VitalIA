@@ -3,7 +3,7 @@ import { PlateMark, Wordmark } from "@/components/plate";
 import { createClient } from "@/lib/supabase/server";
 import { MfaChallenge } from "./mfa-challenge";
 
-export const metadata = { title: "Verificación en dos pasos" };
+export const metadata = { title: "Verificación en dos pasos", robots: { index: false } };
 
 export default async function VerifyPage() {
   const supabase = await createClient();

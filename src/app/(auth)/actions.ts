@@ -1,5 +1,6 @@
 "use server";
 import { headers } from "next/headers";
+import { passwordSchema } from "@/lib/password";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -42,7 +43,7 @@ export async function signUp(_: FormState, fd: FormData): Promise<FormState> {
     full_name: z.string().trim().min(3, "Escribe tu nombre completo").max(120),
     clinic: z.string().trim().min(2, "Escribe el nombre de tu consultorio").max(120),
     email: z.email("Escribe un correo válido"),
-    password: z.string().min(8, "La contraseña necesita al menos 8 caracteres").max(72),
+    password: passwordSchema,
     license: z.string().trim().max(20).regex(/^[0-9A-Za-z-]*$/, "La cédula solo lleva números y letras").optional(),
     terms: z.literal("on", "Debes aceptar el aviso de privacidad y los términos"),
   }).safeParse(Object.fromEntries(fd));
@@ -95,7 +96,7 @@ export async function requestReset(_: FormState, fd: FormData): Promise<FormStat
 
 export async function setPassword(_: FormState, fd: FormData): Promise<FormState> {
   const parsed = z
-    .object({ password: z.string().min(8, "Mínimo 8 caracteres"), confirm: z.string(), privacy: z.literal("on").optional(), tutor_name: z.string().trim().max(160).optional() })
+    .object({ password: passwordSchema, confirm: z.string(), privacy: z.literal("on").optional(), tutor_name: z.string().trim().max(160).optional() })
     .refine((d) => d.password === d.confirm, "Las contraseñas no coinciden")
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -117,7 +118,7 @@ export async function setPassword(_: FormState, fd: FormData): Promise<FormState
   }
 
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: "No se pudo guardar la contraseña. Usa al menos 8 caracteres con letras y números, o pide un enlace nuevo." };
+  if (error) return { error: "No se pudo guardar la contraseña. Usa al menos 8 caracteres con letras y números, y que no sea igual a la anterior; o pide un enlace nuevo." };
   // Marca de activación real (app_metadata solo la escribe el servidor): abrir el enlace no basta, hay que crear la contraseña
   await createAdminClient().auth.admin.updateUserById(user.id, { app_metadata: { ...user.app_metadata, password_set: true } });
   redirect("/");

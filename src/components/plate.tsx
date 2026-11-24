@@ -67,16 +67,10 @@ export function MacroBar({ protein, fat, carbs, className }: { protein: number; 
   );
 }
 
-/** Marca: el plato en tres tercios. */
+/** Marca: la hoja de VitalIA (generada desde brand/ con scripts/brand-assets.mjs). */
 export function PlateMark({ size = 28, className }: { size?: number; className?: string }) {
-  return (
-    <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden className={className}>
-      <circle cx="50" cy="50" r="48" fill="#fff" />
-      <path d={`M50 50 L${pt(40, 0)} A40 40 0 0 1 ${pt(40, 120)} Z`} fill="#f0b400" stroke="#fff" strokeWidth="3" strokeLinejoin="round" />
-      <path d={`M50 50 L${pt(40, 120)} A40 40 0 0 1 ${pt(40, 240)} Z`} fill="#d63c2c" stroke="#fff" strokeWidth="3" strokeLinejoin="round" />
-      <path d={`M50 50 L${pt(40, 240)} A40 40 0 0 1 ${pt(40, 360)} Z`} fill="#2b9a4b" stroke="#fff" strokeWidth="3" strokeLinejoin="round" />
-    </svg>
-  );
+  // eslint-disable-next-line @next/next/no-img-element -- ícono fijo y pequeño; no necesita optimización
+  return <img src="/brand/logo-mark.png" width={size} height={size} alt="" aria-hidden className={className} />;
 }
 
 export function Wordmark({ className }: { className?: string }) {

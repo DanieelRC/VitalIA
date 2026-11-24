@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LegalDoc } from "@/components/legal-doc";
 import { LEGAL } from "@/lib/legal";
 
-export const metadata = { title: "Términos y condiciones", description: "Términos y condiciones de uso de VitalIA y contrato de encargo de datos personales." };
+export const metadata = { title: "Términos y condiciones", description: "Términos y condiciones de uso de VitalIA y contrato de encargo de datos personales.", alternates: { canonical: "/terminos" } };
 
 export default function TermsPage() {
   return (

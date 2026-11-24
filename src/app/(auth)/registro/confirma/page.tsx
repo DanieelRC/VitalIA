@@ -2,7 +2,7 @@ import Link from "next/link";
 import { MailCheck } from "lucide-react";
 import { PlateMark, Wordmark } from "@/components/plate";
 
-export const metadata = { title: "Confirma tu correo" };
+export const metadata = { title: "Confirma tu correo", robots: { index: false } };
 
 export default async function ConfirmEmail({ searchParams }: { searchParams: Promise<{ correo?: string }> }) {
   const { correo } = await searchParams;

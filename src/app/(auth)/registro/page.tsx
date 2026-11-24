@@ -1,17 +1,20 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { NewPasswordField } from "@/components/password-field";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { PlateMark, Wordmark } from "@/components/plate";
 import { Field, Input } from "@/components/ui";
 import { LEGAL } from "@/lib/legal";
 import { signUp } from "../actions";
 
-export const metadata = { title: "Crear consultorio" };
+export const metadata = { title: "Crear consultorio", description: "Crea tu consultorio en VitalIA: expediente, planes por equivalentes SMAE, agenda, pagos y portal del paciente con copiloto de IA.", alternates: { canonical: "/registro" } };
 
 export default function SignUpPage() {
   return (
     <main className="grid min-h-screen place-items-center px-4 py-10">
       <div className="w-full max-w-md animate-enter">
-        <span className="mb-8 flex items-center gap-2.5 text-text"><PlateMark size={34} /><Wordmark className="text-2xl" /></span>
+        <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-text"><ArrowLeft className="size-4" aria-hidden /> Volver al inicio</Link>
+        <Link href="/" className="mb-8 flex w-fit items-center gap-2.5 text-text" aria-label="VitalIA, ir al inicio"><PlateMark size={34} /><Wordmark className="text-2xl" /></Link>
         <h1 className="font-display text-3xl font-extrabold tracking-tight">Crea tu consultorio</h1>
         <p className="mt-1 mb-6 text-sm text-muted">14 días de prueba con el plan Inicio (hasta 5 pacientes activos). Sin tarjeta.</p>
         <ActionForm action={signUp} className="flex flex-col gap-4">
@@ -19,7 +22,7 @@ export default function SignUpPage() {
           <Field label="Nombre del consultorio" hint="Aparece en los PDF y en el portal de tus pacientes."><Input name="clinic" autoComplete="organization" required minLength={2} /></Field>
           <Field label="Cédula profesional (opcional)" hint="Aparece en tu aviso de privacidad y en los PDF. Puedes agregarla después."><Input name="license" inputMode="numeric" maxLength={20} /></Field>
           <Field label="Correo"><Input name="email" type="email" autoComplete="email" required /></Field>
-          <Field label="Contraseña" hint="Mínimo 8 caracteres."><Input name="password" type="password" autoComplete="new-password" required minLength={8} /></Field>
+          <NewPasswordField />
           <p className="rounded-lg bg-surface-2 p-3 text-xs leading-relaxed text-muted">
             {LEGAL.company}, con domicilio en {LEGAL.address}, usará tus datos de identificación, contacto y profesionales para crear tu cuenta,
             prestarte el servicio, administrar tu suscripción y darte soporte. Puedes ejercer tus derechos ARCO en {LEGAL.email}. Consulta el{" "}

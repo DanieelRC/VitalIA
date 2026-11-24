@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Onest, STIX_Two_Text } from "next/font/google";
 import { SwRegister } from "@/components/sw-register";
+import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 /*
@@ -22,9 +23,31 @@ const body = Onest({ variable: "--font-body", subsets: ["latin"], display: "swap
 const math = STIX_Two_Text({ variable: "--font-math", subsets: ["latin"], style: ["normal", "italic"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "VitalIA", template: "%s · VitalIA" },
-  description: "Consulta nutricional: expediente, planes de alimentación, recetas y seguimiento.",
-  applicationName: "VitalIA",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: "%s · VitalIA" },
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  applicationName: SITE_NAME,
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  category: "health",
+  formatDetection: { telephone: false, email: false, address: false },
+  openGraph: {
+    type: "website",
+    locale: "es_MX",
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+  },
+  // Código de Google Search Console (método «etiqueta HTML»), si se configura
+  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
   appleWebApp: { capable: true, title: "VitalIA", statusBarStyle: "default" },
 };
 

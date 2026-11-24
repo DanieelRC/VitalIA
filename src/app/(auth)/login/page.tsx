@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Plate, PlateMark, Wordmark } from "@/components/plate";
 import { Alert, Field, Input } from "@/components/ui";
 import { LegalLinks } from "@/components/legal-doc";
 import { requestReset, signIn } from "../actions";
 
-export const metadata = { title: "Iniciar sesión" };
+export const metadata = { title: "Iniciar sesión", description: "Entra a VitalIA: consultorio para nutriólogos y portal para sus pacientes.", alternates: { canonical: "/login" } };
 
 const HERO = [
   { family: "verduras" as const, value: 3 }, { family: "frutas" as const, value: 2 }, { family: "cereales" as const, value: 3 },
@@ -17,7 +18,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
       <aside className="relative hidden overflow-hidden bg-field p-12 text-field-fg lg:flex lg:flex-col lg:justify-between">
-        <span className="flex items-center gap-2.5"><PlateMark size={34} /><Wordmark className="text-2xl" /></span>
+        <Link href="/" className="flex items-center gap-2.5" aria-label="VitalIA, ir al inicio"><PlateMark size={34} /><Wordmark className="text-2xl" /></Link>
         <div>
           <h2 className="max-w-md font-display text-5xl font-extrabold leading-[1.05] tracking-tight">Tu plan, plato por plato.</h2>
           <p className="mt-4 max-w-sm text-field-muted">Consulta nutricional con seguimiento entre citas: tu plan, tus avances y tu nutriólogo en un solo lugar.</p>
@@ -28,8 +29,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
       <main className="grid place-items-center px-4 py-10">
         <div className="w-full max-w-sm animate-enter">
+          <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-text"><ArrowLeft className="size-4" aria-hidden /> Volver al inicio</Link>
           <div className="mb-8 lg:hidden">
-            <span className="flex items-center gap-2.5 text-text"><PlateMark size={34} /><Wordmark className="text-2xl" /></span>
+            <Link href="/" className="flex items-center gap-2.5 text-text" aria-label="VitalIA, ir al inicio"><PlateMark size={34} /><Wordmark className="text-2xl" /></Link>
           </div>
           <h1 className="font-display text-3xl font-extrabold tracking-tight">Qué gusto verte</h1>
           <p className="mt-1 mb-6 text-sm text-muted">Entra con el correo al que llegó tu invitación.</p>
