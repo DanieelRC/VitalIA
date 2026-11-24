@@ -8,8 +8,8 @@ import {
 export type Measurement = {
   weight_kg?: number | null;
   height_cm?: number | null;
-  circumferences?: Partial<Record<"cintura" | "cadera" | "brazo" | "pantorrilla" | "muslo" | "cuello" | "muneca", number>>;
-  skinfolds?: Partial<Record<"triceps" | "biceps" | "subescapular" | "suprailiaco" | "abdominal" | "muslo" | "pecho" | "axilar" | "pantorrilla", number>>;
+  circumferences?: Partial<Record<"cintura" | "cadera" | "brazo" | "brazo_contraido" | "pantorrilla" | "muslo" | "muslo_superior" | "cuello" | "muneca", number>>;
+  skinfolds?: Partial<Record<"triceps" | "biceps" | "subescapular" | "suprailiaco" | "supraespinal" | "abdominal" | "muslo" | "pecho" | "axilar" | "pantorrilla", number>>;
   bia?: Partial<Record<"grasa_pct" | "musculo_kg" | "agua_pct" | "visceral", number>>;
 };
 
@@ -17,10 +17,17 @@ export type Evaluation = Record<string, { value: number | string; label?: string
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
 
-export function evaluateMeasurement(m: Measurement, sex: Sex, age: number): Evaluation {
+export function evaluateMeasurement(m: Measurement, sex: Sex, age: number, opts: { usualWeightKg?: number | null } = {}): Evaluation {
   const out: Evaluation = {};
   const w = n(m.weight_kg), h = n(m.height_cm);
   const c = m.circumferences ?? {}, s = m.skinfolds ?? {};
+
+  // Cambio frente al peso habitual: (actual − habitual) / habitual × 100
+  const usual = n(opts.usualWeightKg);
+  if (w && usual) {
+    const v = Math.round(((w - usual) / usual) * 1000) / 10;
+    out.cambio_peso_habitual = { value: v, label: v < 0 ? "pérdida" : v > 0 ? "ganancia" : "sin cambio", method: `vs ${usual} kg habitual` };
+  }
 
   if (w && h) {
     const v = bmi(w, h);
@@ -104,4 +111,5 @@ export const evaluationLabels: Record<string, string> = {
   masa_libre_grasa_kg: "Masa libre de grasa (kg)",
   amb: "Área muscular de brazo (cm²)",
   masa_muscular_kg: "Masa muscular esquelética (kg)",
+  cambio_peso_habitual: "Cambio vs peso habitual (%)",
 };

@@ -11,22 +11,23 @@ const num = (v: FormDataEntryValue | null) => {
 const pick = (fd: FormData, prefix: string, keys: string[]) =>
   Object.fromEntries(keys.map((k) => [k, num(fd.get(`${prefix}_${k}`))]).filter(([, v]) => v !== undefined));
 
-import { BIA, CIRC, DIAM, FOLDS } from "./fields";
+import { BIA, CIRC, DIAM, FOLDS, diametersCm } from "./fields";
 
 export async function saveMeasurement(patientId: string, _: FormState, fd: FormData): Promise<FormState> {
   await requireRole("nutriologo");
   const supabase = await createClient();
-  const { data: p } = await supabase.from("patients").select("sex, birth_date").eq("id", patientId).single();
+  const { data: p } = await supabase.from("patients").select("sex, birth_date, lifestyle").eq("id", patientId).single();
   if (!p?.sex || !p.birth_date) return { error: "Registra sexo y fecha de nacimiento del paciente para calcular los indicadores." };
 
   const m = {
     weight_kg: num(fd.get("weight_kg")), height_cm: num(fd.get("height_cm")),
     circumferences: pick(fd, "c", CIRC), skinfolds: pick(fd, "s", FOLDS),
-    diameters: pick(fd, "d", DIAM), bia: pick(fd, "b", BIA),
+    diameters: diametersCm(pick(fd, "d", DIAM)), bia: pick(fd, "b", BIA),
   };
   if (!m.weight_kg && !m.height_cm) return { error: "Captura al menos peso o talla." };
   const measured_at = String(fd.get("measured_at") || new Date().toISOString().slice(0, 10));
-  const results = evaluateMeasurement(m, p.sex, ageFromBirthDate(p.birth_date, new Date(measured_at)));
+  const usualWeightKg = Number((p.lifestyle as Record<string, string> | null)?.peso_habitual) || null;
+  const results = evaluateMeasurement(m, p.sex, ageFromBirthDate(p.birth_date, new Date(measured_at)), { usualWeightKg });
 
   const { error } = await supabase.from("anthropometry").insert({
     patient_id: patientId, measured_at, ...m, results, notes: String(fd.get("notes") ?? "") || null,

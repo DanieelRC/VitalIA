@@ -73,3 +73,15 @@ describe("ejercicio", () => {
   it("Karvonen", () => expect(karvonen(190, 60, 70)).toBe(151));
   it("MET", () => expect(metKcal(8, 70, 30)).toBe(294));
 });
+
+describe("primera consulta", () => {
+  it("calcula el cambio frente al peso habitual y no altera las fórmulas con las medidas nuevas", () => {
+    const base = { weight_kg: 78, height_cm: 175, circumferences: { cintura: 93, cadera: 98 }, skinfolds: { biceps: 7, triceps: 11, subescapular: 18, suprailiaco: 15 } };
+    const con = { ...base, circumferences: { ...base.circumferences, brazo_contraido: 40, muslo_superior: 53.5 }, skinfolds: { ...base.skinfolds, supraespinal: 15 } };
+    const a = evaluateMeasurement(base, "M", 30);
+    const b = evaluateMeasurement(con, "M", 30, { usualWeightKg: 80 });
+    expect(b.grasa_pct).toEqual(a.grasa_pct);
+    expect(b.cambio_peso_habitual).toMatchObject({ value: -2.5, label: "pérdida" });
+    expect(a.cambio_peso_habitual).toBeUndefined();
+  });
+});

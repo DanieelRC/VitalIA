@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card } from "./ui";
+import { Card, fmtDate } from "./ui";
 import { GroupDot, MacroBar, Plate } from "./plate";
 import { groupLabel, type MealPlan } from "@/lib/data";
 import { plateSegments } from "@/lib/groups";
@@ -21,6 +21,12 @@ export function PlanView({ plan, groups, recipes, foods, recipeBase }: {
           <p className="font-display text-5xl font-extrabold tracking-tight tabular">{Math.round(plan.kcal_target).toLocaleString("es-MX")}<span className="ml-1.5 text-lg font-semibold text-muted">kcal</span></p>
         </div>
         <MacroBar protein={plan.macros.protein_g} fat={plan.macros.fat_g} carbs={plan.macros.carbs_g} />
+        {(plan.start_date || plan.end_date) && (
+          <p className="text-sm text-muted sm:col-span-2">
+            Vigente {plan.start_date ? `del ${fmtDate(plan.start_date, { weekday: "long", day: "numeric", month: "long" })}` : ""}
+            {plan.end_date ? ` al ${fmtDate(plan.end_date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}` : ""}
+          </p>
+        )}
       </section>
 
       <Card title="Tus tiempos de comida">

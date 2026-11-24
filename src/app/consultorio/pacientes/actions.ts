@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createAdminClient, createClient, requireRole } from "@/lib/supabase/server";
 import { portalAccess } from "@/lib/patient-access";
+import { aversionsSchema } from "@/lib/aversions";
 import type { FormState } from "@/components/form";
 
 const list = (v: unknown) => String(v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -23,6 +24,10 @@ function parsePatient(fd: FormData) {
   const raw = Object.fromEntries(fd);
   const parsed = patientSchema.safeParse({ ...raw, sex: raw.sex || null });
   if (!parsed.success) return { error: parsed.error.issues[0].message } as const;
+  let aversionsRaw: unknown = [];
+  try { aversionsRaw = JSON.parse(String(raw.food_aversions || "[]")); } catch { /* se valida abajo */ }
+  const aversions = aversionsSchema.safeParse(aversionsRaw);
+  if (!aversions.success) return { error: "Revisa los alimentos rechazados (nombre de 2 a 60 letras, hasta 40 alimentos)." } as const;
   // Campos propios del consultorio (cf_<clave>)
   const custom: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
@@ -35,9 +40,13 @@ function parsePatient(fd: FormData) {
       custom,
       pathologies: list(raw.pathologies),
       allergies: list(raw.allergies),
+      food_aversions: aversions.data,
       lifestyle: {
         actividad: String(raw.ls_actividad ?? ""), sueno: String(raw.ls_sueno ?? ""), agua: String(raw.ls_agua ?? ""),
         alcohol: String(raw.ls_alcohol ?? ""), tabaco: String(raw.ls_tabaco ?? ""), estres: String(raw.ls_estres ?? ""),
+        desparasitacion: String(raw.ls_desparasitacion ?? "").slice(0, 200),
+        peso_habitual: (() => { const n = Number(String(raw.ls_peso_habitual ?? "").replace(",", ".")); return n >= 2 && n <= 500 ? String(n) : ""; })(),
+        peso_habitual_desde: String(raw.ls_peso_habitual_desde ?? "").slice(0, 200),
       },
     },
   } as const;

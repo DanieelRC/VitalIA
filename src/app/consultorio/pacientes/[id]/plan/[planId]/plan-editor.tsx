@@ -14,24 +14,28 @@ import { EquivalentsBoard, type CustomMealPreset, type Meal } from "@/components
 import { DietCalc } from "@/components/studio/diet-calc";
 import { saveMacroPreset, saveMealPreset } from "@/app/consultorio/personalizar/actions";
 import { savePlan } from "../actions";
+import { aversionHits, checkMenu, type Aversion } from "@/lib/aversions";
+import Link from "next/link";
 
 type Person = { sex: "M" | "F"; age: number; weightKg: number; heightCm: number; leanKg?: number; adjustedKg?: number; missing: boolean };
-type Recipe = { id: string; name: string; meal_time: string; tags: string[]; kcal: number | null };
+type Recipe = { id: string; name: string; meal_time: string; tags: string[]; kcal: number | null; ingredients?: { name?: string }[] | null };
 export type StudioConfig = {
   macroPresets: CustomMacroPreset[]; mealPresets: CustomMealPreset[];
   formulas: { id: string; name: string; expression: string }[];
   factors: { id: string; kind: "actividad" | "estres"; label: string; value: number }[];
 };
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+const plusDays = (iso: string, days: number) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
+const fmtShort = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" });
 const n = (v: string) => (v === "" ? 0 : Number(v.replace(",", ".")));
 const STRESS = [{ value: 1, label: "Sin estrés (1.0)" }, { value: 1.1, label: "Leve (1.1)" }, { value: 1.2, label: "Cirugía menor (1.2)" }, { value: 1.35, label: "Trauma (1.35)" }, { value: 1.5, label: "Sepsis (1.5)" }];
 
-export function PlanEditor({ patientId, planId, initial, person, groups, recipes, pathologies, config }: {
-  patientId: string; planId: string | null; initial: MealPlan | null; person: Person; groups: Group[]; recipes: Recipe[]; pathologies: string[]; config: StudioConfig;
+export function PlanEditor({ patientId, planId, initial, person, groups, recipes, pathologies, aversions = [], config }: {
+  patientId: string; planId: string | null; initial: MealPlan | null; person: Person; groups: Group[]; recipes: Recipe[]; pathologies: string[]; aversions?: Aversion[]; config: StudioConfig;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ tone: "danger" | "primary"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ tone: "danger" | "primary" | "warn"; text: string } | null>(null);
 
   // ---- Energía ----
   const e = initial?.energy ?? {};
@@ -104,10 +108,22 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   const recipeOptions = [...recipes].sort((a, b) =>
     Number(b.tags.some((t) => tagFilter.some((p) => p.includes(t)))) - Number(a.tags.some((t) => tagFilter.some((p) => p.includes(t)))));
 
+  // Alimentos rechazados: «evitar» saca la receta del selector; «reducir» la marca y se cuenta por semana
+  const recipeHits = useMemo(() => new Map(recipes.map((r) => [r.id, aversionHits(r, aversions)])), [recipes, aversions]);
+  const allowed = recipeOptions.filter((r) => !recipeHits.get(r.id)?.some((a) => a.mode === "evitar"));
+  const blocked = recipeOptions.filter((r) => recipeHits.get(r.id)?.some((a) => a.mode === "evitar"));
+  const menuCheck = useMemo(() => checkMenu(menu, new Map(recipes.map((r) => [r.id, r])), aversions), [menu, recipes, aversions]);
+  const cellHits = (cell?: { recipe_id?: string | null; text?: string }) =>
+    cell ? [...new Set([...(cell.recipe_id ? recipeHits.get(cell.recipe_id) ?? [] : []), ...(cell.text ? aversionHits(cell.text, aversions) : [])])] : [];
+  const avoidList = aversions.filter((a) => a.mode === "evitar").map((a) => a.food);
+  const reduceList = aversions.filter((a) => a.mode === "reducir");
+
   // ---- Generales ----
   const [name, setName] = useState(initial?.name ?? "Plan de alimentación");
   const [status, setStatus] = useState(initial?.status ?? "borrador");
   const [startDate, setStartDate] = useState(initial?.start_date ?? new Date().toISOString().slice(0, 10));
+  // Vigencia: un plan nuevo se propone por 4 semanas (lunes 23 → domingo 20 del mes siguiente)
+  const [endDate, setEndDate] = useState(initial ? (initial.end_date ?? "") : plusDays(new Date().toISOString().slice(0, 10), 27));
   const [recs, setRecs] = useState(initial?.recommendations ?? "");
 
   const save = () => {
@@ -115,7 +131,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
     if (!md.balanced) { setMsg({ tone: "danger", text: `Los macronutrientes suman ${md.sum} %. Ajusta la distribución para que sume 100 % antes de guardar.` }); return; }
     start(async () => {
       const res = await savePlan(patientId, planId, {
-        name, status, start_date: startDate || null,
+        name, status, start_date: startDate || null, end_date: endDate || null,
         energy: { formula, formula_label: chosen.label, weight: n(weight), height: n(height), age: n(age), lean: n(lean), activity, stress, eta_pct: eta, adjustment: n(adjust), geb: Number.isFinite(geb) ? geb : 0, get, manual: manualKcal ? 1 : 0 },
         kcal_target: Math.round(kcal),
         macros: { mode: "porcentaje", protein_pct: ms.pct.protein, fat_pct: ms.pct.fat, carbs_pct: ms.pct.carbs, protein_gkg: md.rows[0].gkg, fat_gkg: md.rows[1].gkg, ...macros, locks: ms.locks },
@@ -124,7 +140,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
       });
       if ("error" in res && res.error) setMsg({ tone: "danger", text: res.error });
       else if ("id" in res) {
-        setMsg({ tone: "primary", text: "Plan guardado." });
+        setMsg(res.warning ? { tone: "warn", text: res.warning } : { tone: "primary", text: "Plan guardado." });
         if (!planId) router.replace(`/consultorio/pacientes/${patientId}/plan/${res.id}`);
         else router.refresh();
       }
@@ -133,8 +149,9 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   const savePreset = (fn: () => Promise<{ ok: true } | { error: string }>, okText: string) =>
     start(async () => { const r = await fn(); setMsg("error" in r ? { tone: "danger", text: r.error } : { tone: "primary", text: okText }); if (!("error" in r)) router.refresh(); });
 
+  // pb: espacio para la barra fija del resumen (en teléfono ocupa dos renglones)
   return (
-    <div className="grid gap-4 pb-24">
+    <div className="grid gap-4 pb-48 sm:pb-28">
       {person.missing && <Alert tone="warn">Faltan sexo, fecha de nacimiento o una medición de peso: se usan valores por defecto. Revísalos.</Alert>}
 
       <Card title={<Step n={1}>Requerimiento energético</Step>}>
@@ -211,6 +228,21 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
       </Card>
 
       <Card title={<Step n={4}>Menú semanal <span className="text-sm font-normal text-muted">(opcional)</span></Step>}>
+        {aversions.length > 0 && (
+          <div className="mb-3">
+            <Alert tone={menuCheck.avoided.length ? "danger" : menuCheck.exceeded.length ? "warn" : "info"}>
+              <p>
+                <span className="font-semibold">Alimentos rechazados:</span>{" "}
+                {avoidList.length > 0 && <>se evitan {avoidList.join(", ")}</>}
+                {avoidList.length > 0 && reduceList.length > 0 && " · "}
+                {reduceList.length > 0 && <>se reducen {reduceList.map((a) => `${a.food} (${menuCheck.counts.get(a.food) ?? 0} de ${a.max_week} por semana)`).join(", ")}</>}
+                {" · "}<Link href={`/consultorio/pacientes/${patientId}`} className="underline">Cambiar en la historia clínica</Link>
+              </p>
+              {menuCheck.avoided.length > 0 && <p className="mt-1">El menú tiene alimentos a evitar en {menuCheck.avoided.map((x) => `${DAYS[x.day - 1]} · ${meals[x.meal]?.name ?? "comida"} (${x.foods.join(", ")})`).join("; ")}.</p>}
+              {menuCheck.exceeded.length > 0 && <p className="mt-1">Se pasa del máximo: {menuCheck.exceeded.map((x) => `${x.food} ${x.count} de ${x.max}`).join(", ")}.</p>}
+            </Alert>
+          </div>
+        )}
         <div className="mb-3 flex flex-wrap gap-1">
           {DAYS.map((d, i) => (
             <Button key={d} size="sm" variant={day === i + 1 ? "primary" : "secondary"} onClick={() => setDay(i + 1)}>
@@ -221,14 +253,33 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
         <div className="grid gap-3">
           {meals.map((m, mi) => {
             const cell = menuCell(day, mi);
+            const hits = cellHits(cell);
+            const avoid = hits.filter((a) => a.mode === "evitar");
+            const reduce = hits.filter((a) => a.mode === "reducir");
             return (
-              <div key={mi} className="grid gap-2 sm:grid-cols-[160px_1fr_1fr] sm:items-center">
+              <div key={mi} className="grid gap-2 sm:grid-cols-[160px_minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
                 <p className="text-sm font-medium">{m.name}</p>
-                <Select value={cell?.recipe_id ?? ""} onChange={(e) => setMenuCell(day, mi, { recipe_id: e.target.value || null })}>
+                <Select value={cell?.recipe_id ?? ""} onChange={(e) => setMenuCell(day, mi, { recipe_id: e.target.value || null })}
+                  aria-invalid={avoid.length > 0} className={avoid.length ? "border-danger" : undefined}>
                   <option value="">— Receta —</option>
-                  {recipeOptions.map((r) => <option key={r.id} value={r.id}>{r.name}{r.kcal ? ` · ${r.kcal} kcal` : ""}</option>)}
+                  {allowed.map((r) => {
+                    const red = recipeHits.get(r.id)?.filter((a) => a.mode === "reducir") ?? [];
+                    return <option key={r.id} value={r.id}>{red.length ? `⚠ ${red.map((a) => a.food).join(", ")} · ` : ""}{r.name}{r.kcal ? ` · ${r.kcal} kcal` : ""}</option>;
+                  })}
+                  {blocked.length > 0 && (
+                    <optgroup label="No disponibles (alimentos a evitar)">
+                      {blocked.map((r) => <option key={r.id} value={r.id} disabled={cell?.recipe_id !== r.id}>{r.name} · contiene {recipeHits.get(r.id)!.filter((a) => a.mode === "evitar").map((a) => a.food).join(", ")}</option>)}
+                    </optgroup>
+                  )}
                 </Select>
-                <Input placeholder="o descripción libre" value={cell?.text ?? ""} onChange={(e) => setMenuCell(day, mi, { text: e.target.value })} />
+                <Input placeholder="o descripción libre" value={cell?.text ?? ""} onChange={(e) => setMenuCell(day, mi, { text: e.target.value })}
+                  aria-invalid={avoid.length > 0} className={avoid.length ? "border-danger" : undefined} />
+                {hits.length > 0 && (
+                  <p className={cn("text-xs sm:col-start-2 sm:col-span-2", avoid.length ? "text-danger" : "text-warn")} role="status">
+                    {avoid.length > 0 && <>Contiene {avoid.map((a) => a.food).join(", ")}, que el paciente debe evitar. </>}
+                    {reduce.length > 0 && <>Contiene {reduce.map((a) => `${a.food} (${menuCheck.counts.get(a.food) ?? 0} de ${a.max_week} por semana)`).join(", ")}.</>}
+                  </p>
+                )}
               </div>
             );
           })}
@@ -241,15 +292,16 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
       </Card>
 
       <Card title={<Step n={5}>Recomendaciones y estado</Step>}>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-4">
           <Field label="Nombre del plan"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Inicio"><Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>
+          <Field label="Fin (vigencia)" hint={startDate ? "4 semanas: " + fmtShort(plusDays(startDate, 27)) : undefined}><Input type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} /></Field>
           <Field label="Estado" hint="Solo el plan activo es visible para el paciente">
             <Select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
               <option value="borrador">Borrador</option><option value="activo">Activo</option><option value="archivado">Archivado</option>
             </Select>
           </Field>
-          <Field label="Recomendaciones para el paciente" className="sm:col-span-3">
+          <Field label="Recomendaciones para el paciente" className="sm:col-span-4">
             <Textarea value={recs} onChange={(e) => setRecs(e.target.value)} rows={4} />
           </Field>
         </div>
@@ -265,7 +317,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
           <p className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", totals.kcal === 0 ? "bg-surface-2 text-muted" : kcalAdq.ok ? "bg-primary-soft text-primary" : "bg-warn-soft text-warn")}>
             {totals.kcal === 0 ? "Sin equivalentes" : `Adecuación ${kcalAdq.pct} %`}
           </p>
-          {msg && <p className={cn("text-sm font-medium", msg.tone === "danger" ? "text-danger" : "text-primary")} role="status">{msg.text}</p>}
+          {msg && <p className={cn("text-sm font-medium", msg.tone === "danger" ? "text-danger" : msg.tone === "warn" ? "text-warn" : "text-primary")} role="status">{msg.text}</p>}
           <div className="ml-auto flex gap-2">
             {planId && <a className="inline-flex h-10 items-center rounded-full border border-border px-4 text-sm font-semibold hover:bg-surface-2" href={`/api/pdf/plan/${planId}`} target="_blank">PDF</a>}
             <Button onClick={save} disabled={pending}>{pending ? "Guardando…" : "Guardar plan"}</Button>

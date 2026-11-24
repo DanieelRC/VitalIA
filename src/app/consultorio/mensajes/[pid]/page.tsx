@@ -10,7 +10,11 @@ export default async function Thread({ params }: { params: Promise<{ pid: string
   const s = await requireRole("nutriologo");
   const p = await getPatient(pid);
   const supabase = await createClient();
-  await supabase.rpc("mark_thread_read", { p_patient: pid });
+  await Promise.all([
+    supabase.rpc("mark_thread_read", { p_patient: pid }),
+    // Abrir la conversación también da por vistos sus avisos de mensaje
+    supabase.from("staff_notifications").update({ read_at: new Date().toISOString() }).eq("patient_id", pid).eq("kind", "mensaje").is("read_at", null),
+  ]);
   const { data } = await supabase.from("messages").select("*").eq("patient_id", pid).order("created_at").limit(300);
   return (
     <>

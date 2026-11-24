@@ -8,7 +8,7 @@ export default async function Plans({ params }: { params: Promise<{ id: string }
   const { id } = await params;
   const supabase = await createClient();
   const [{ data }, { data: templates }] = await Promise.all([
-    supabase.from("meal_plans").select("id, name, status, kcal_target, macros, start_date, created_at").eq("patient_id", id).order("created_at", { ascending: false }),
+    supabase.from("meal_plans").select("id, name, status, kcal_target, macros, start_date, end_date, created_at").eq("patient_id", id).order("created_at", { ascending: false }),
     supabase.from("plan_templates").select("id, name, kcal_target, meals").order("name"),
   ]);
 
@@ -16,14 +16,14 @@ export default async function Plans({ params }: { params: Promise<{ id: string }
     <div className="grid gap-4">
       <Card title="Planes de alimentación" actions={<LinkButton size="sm" variant="primary" href={`/consultorio/pacientes/${id}/plan/nuevo`}>Nuevo plan</LinkButton>}>
         {data?.length ? (
-          <Table head={["Plan", "Estado", "Energía", "P / L / HC (g)", "Inicio", ""]}>
+          <Table head={["Plan", "Estado", "Energía", "P / L / HC (g)", "Vigencia", ""]}>
             {data.map((p) => (
               <tr key={p.id}>
                 <Td><Link className="font-medium text-primary" href={`/consultorio/pacientes/${id}/plan/${p.id}`}>{p.name}</Link></Td>
                 <Td><Badge tone={p.status === "activo" ? "primary" : p.status === "borrador" ? "warn" : "neutral"}>{p.status}</Badge></Td>
                 <Td>{p.kcal_target} kcal</Td>
                 <Td>{Math.round(p.macros.protein_g)} / {Math.round(p.macros.fat_g)} / {Math.round(p.macros.carbs_g)}</Td>
-                <Td>{fmtDate(p.start_date)}</Td>
+                <Td>{fmtDate(p.start_date)}{p.end_date ? ` – ${fmtDate(p.end_date)}` : ""}</Td>
                 <Td className="flex flex-wrap items-center gap-2">
                   <a className="text-sm text-primary" href={`/api/pdf/plan/${p.id}`} target="_blank">PDF</a>
                   <form action={saveAsTemplate.bind(null, id, p.id)}><Button type="submit" variant="ghost" size="sm">Guardar como plantilla</Button></form>

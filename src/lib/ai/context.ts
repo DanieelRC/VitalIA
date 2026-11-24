@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { ageFromBirthDate } from "@/lib/nutrition";
 import { CLINIC_TZ, todayLocal } from "@/lib/time";
+import { describeAversions, parseAversions } from "@/lib/aversions";
 
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const r1 = (v: unknown) => (v == null || v === "" ? null : Math.round(Number(v) * 10) / 10);
@@ -19,12 +20,12 @@ type Eval = Record<string, { value: number | string; label?: string }>;
  */
 export async function patientContext(patientId: string) {
   const supabase = await createClient();
-  const [p, plan, sups, routines, groups, progress, anthro, recalls, appt] = await Promise.all([
-    supabase.from("my_patient").select("birth_date, sex, goal, pathologies, allergies").single(),
+  const [p, plan, sups, routines, groups, progress, anthro, recalls, appt, tasks] = await Promise.all([
+    supabase.from("my_patient").select("birth_date, sex, goal, pathologies, allergies, food_aversions").single(),
     supabase.from("meal_plans").select("name, start_date, kcal_target, macros, meals, menu, recommendations")
       .eq("patient_id", patientId).eq("status", "activo").maybeSingle(),
     supabase.from("patient_supplements").select("dose, schedule, notes, supplements(name)").eq("patient_id", patientId).eq("active", true),
-    supabase.from("patient_routines").select("frequency, notes, routines(name, type, items)").eq("patient_id", patientId).eq("active", true),
+    supabase.from("patient_routines").select("frequency, notes, activity, routines(name, type, items)").eq("patient_id", patientId).eq("active", true),
     supabase.from("equivalent_groups").select("code, name, subgroup"),
     supabase.from("progress_logs").select("logged_at, weight_kg, waist_cm, hip_cm, adherence, exercise_minutes, notes")
       .eq("patient_id", patientId).order("logged_at", { ascending: false }).limit(10),
@@ -34,6 +35,7 @@ export async function patientContext(patientId: string) {
       .eq("patient_id", patientId).order("recall_date", { ascending: false }).limit(2),
     supabase.from("appointments").select("starts_at, status").eq("patient_id", patientId)
       .in("status", ["solicitada", "confirmada"]).gt("starts_at", new Date().toISOString()).order("starts_at").limit(1).maybeSingle(),
+    supabase.from("patient_tasks").select("title, details, due_date").eq("patient_id", patientId).is("done_at", null).limit(10),
   ]);
 
   const gname = Object.fromEntries((groups.data ?? []).map((g) => [g.code, g.subgroup ? `${g.name} (${g.subgroup})` : g.name]));
@@ -50,6 +52,7 @@ export async function patientContext(patientId: string) {
     if (d.goal) L.push(`Objetivo: ${d.goal}`);
     if (d.pathologies?.length) L.push(`Condiciones: ${d.pathologies.join(", ")}`);
     L.push(`Alergias/intolerancias: ${d.allergies?.length ? d.allergies.join(", ") : "ninguna registrada"}`);
+    L.push(`Alimentos rechazados (no sugerirlos si son «evitar»; con moderación si son «reducir»): ${describeAversions(parseAversions(d.food_aversions))}`);
   }
 
   // Plan activo, tiempos de comida y menú
@@ -88,9 +91,11 @@ export async function patientContext(patientId: string) {
   const r = (routines.data ?? []).map((x) => {
     const rt = x.routines as unknown as { name: string; type: string; items: { name: string; sets?: number; reps?: string | number; duration_min?: number }[] } | null;
     const ex = (rt?.items ?? []).slice(0, 8).map((i) => `${i.name}${i.sets ? ` ${i.sets}×${i.reps ?? ""}` : ""}${i.duration_min ? ` ${i.duration_min} min` : ""}`).join(", ");
-    return `${rt?.name ?? "Rutina"} (${rt?.type ?? ""}${x.frequency ? `, ${x.frequency}` : ""})${ex ? `: ${ex}` : ""}`;
+    return `${rt?.name ?? x.activity ?? "Actividad física"} (${[rt?.type, rt ? x.activity : null, x.frequency].filter(Boolean).join(", ")})${ex ? `: ${ex}` : ""}`;
   });
-  if (r.length) L.push("", "## Rutinas asignadas", ...r.map((x) => `- ${x}`));
+  if (r.length) L.push("", "## Actividad física indicada", ...r.map((x) => `- ${x}`));
+  const t = (tasks.data ?? []).map((x) => `${x.title}${x.details ? `: ${cut(x.details, 160)}` : ""}${x.due_date ? ` (para el ${x.due_date})` : ""}`);
+  if (t.length) L.push("", "## Tareas pendientes que le dejó su nutriólogo", ...t.map((x) => `- ${x}`));
 
   // Mediciones en consulta
   if (anthro.data?.length) {

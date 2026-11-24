@@ -18,6 +18,7 @@ export async function maybeSendBudgetAlert(admin: SupabaseClient, clinicId: stri
   if (spent < budget * 0.8) return;
 
   await admin.from("ai_settings").update({ alert_sent_month: month }).eq("clinic_id", clinicId);
+  await admin.rpc("notify_staff", { p_clinic: clinicId, p_patient: null, p_kind: "ia", p_priority: "alta", p_title: "El asistente IA llegó al 80 % del presupuesto", p_body: `Llevas $${spent.toFixed(2)} USD de $${budget.toFixed(2)} este mes.`, p_url: "/consultorio/ajustes" });
   const { data: clinic } = await admin.from("clinic_settings").select("email").eq("clinic_id", clinicId).single();
   if (clinic?.email) {
     const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";

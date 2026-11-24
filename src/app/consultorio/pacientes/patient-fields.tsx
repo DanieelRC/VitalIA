@@ -1,5 +1,7 @@
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import type { CustomField, Patient } from "@/lib/data";
+import { AversionsField } from "@/components/aversions-field";
+import { parseAversions } from "@/lib/aversions";
 
 export function PatientFields({ p, customFields = [] }: { p?: Partial<Patient>; customFields?: CustomField[] }) {
   const ls = p?.lifestyle ?? {};
@@ -38,9 +40,16 @@ export function PatientFields({ p, customFields = [] }: { p?: Partial<Patient>; 
         <Field label="Alcohol"><Input name="ls_alcohol" defaultValue={ls.alcohol} /></Field>
         <Field label="Tabaco"><Input name="ls_tabaco" defaultValue={ls.tabaco} /></Field>
         <Field label="Estrés"><Input name="ls_estres" defaultValue={ls.estres} /></Field>
+        <Field label="Última desparasitación"><Input name="ls_desparasitacion" defaultValue={ls.desparasitacion} placeholder="Ej. hace 3 años" /></Field>
+        <Field label="Peso habitual (kg)" hint="Se compara con el peso de cada medición"><Input name="ls_peso_habitual" inputMode="decimal" defaultValue={ls.peso_habitual} /></Field>
+        <Field label="Peso habitual desde"><Input name="ls_peso_habitual_desde" defaultValue={ls.peso_habitual_desde} placeholder="Ej. hace 3 semanas" /></Field>
         <Field label="Historia dietética (hábitos, preferencias, aversiones, horarios)" className="sm:col-span-3">
           <Textarea name="diet_history" defaultValue={p?.diet_history ?? ""} rows={3} />
         </Field>
+      </fieldset>
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 text-sm font-semibold">Alimentos rechazados</legend>
+        <AversionsField initial={parseAversions(p?.food_aversions)} />
       </fieldset>
       {customFields.length > 0 && (
         <fieldset className="grid gap-3 sm:grid-cols-3">

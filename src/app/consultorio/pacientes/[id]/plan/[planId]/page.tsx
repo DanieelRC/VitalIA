@@ -3,13 +3,14 @@ import { getGroups, getLatestAnthropometry, getPatient, type MealPlan } from "@/
 import { ageFromBirthDate } from "@/lib/nutrition";
 import { createClient } from "@/lib/supabase/server";
 import { PlanEditor, type StudioConfig } from "./plan-editor";
+import { parseAversions } from "@/lib/aversions";
 
 export default async function PlanPage({ params }: { params: Promise<{ id: string; planId: string }> }) {
   const { id, planId } = await params;
   const supabase = await createClient();
   const [patient, groups, last, recipes, plan, macroPresets, mealPresets, formulas, factors] = await Promise.all([
     getPatient(id), getGroups(), getLatestAnthropometry(id),
-    supabase.from("recipes").select("id, name, meal_time, tags, kcal").order("name"),
+    supabase.from("recipes").select("id, name, meal_time, tags, kcal, ingredients").order("name"),
     planId === "nuevo" ? Promise.resolve({ data: null }) : supabase.from("meal_plans").select("*").eq("id", planId).eq("patient_id", id).single(),
     supabase.from("macro_presets").select("id, name, protein_pct, fat_pct, carbs_pct, note").order("name"),
     supabase.from("meal_presets").select("id, name, meals").order("name"),
@@ -36,6 +37,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       groups={groups}
       recipes={recipes.data ?? []}
       pathologies={patient.pathologies}
+      aversions={parseAversions(patient.food_aversions)}
       config={{
         macroPresets: (macroPresets.data ?? []).map((p) => ({ ...p, protein_pct: Number(p.protein_pct), fat_pct: Number(p.fat_pct), carbs_pct: Number(p.carbs_pct) })),
         mealPresets: (mealPresets.data ?? []) as StudioConfig["mealPresets"],

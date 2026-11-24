@@ -8,7 +8,7 @@ export default async function PortalRoutines() {
   const s = await requireRole("paciente");
   const supabase = await createClient();
   const [r, sp] = await Promise.all([
-    supabase.from("patient_routines").select("id, frequency, notes, routines(*)").eq("patient_id", s.patientId!).eq("active", true),
+    supabase.from("patient_routines").select("id, frequency, notes, activity, routines(*)").eq("patient_id", s.patientId!).eq("active", true),
     supabase.from("patient_supplements").select("id, dose, schedule, notes, supplements(name, presentation)").eq("patient_id", s.patientId!).eq("active", true),
   ]);
   return (
@@ -18,11 +18,12 @@ export default async function PortalRoutines() {
       {r.data?.length ? (
         <div className="mb-6 grid gap-3 md:grid-cols-2">
           {r.data.map((a) => {
-            const rt = a.routines as unknown as Routine;
+            const rt = a.routines as unknown as Routine | null;
             return (
-              <Card key={a.id} title={rt.name}>
+              <Card key={a.id} title={rt?.name ?? a.activity ?? "Actividad física"}>
+                {rt && a.activity && <p className="mb-1 text-sm">{a.activity}</p>}
                 {(a.frequency || a.notes) && <p className="mb-2 text-sm"><strong>{a.frequency}</strong> {a.notes}</p>}
-                <RoutineView r={rt} />
+                {rt && <RoutineView r={rt} />}
               </Card>
             );
           })}

@@ -4,10 +4,11 @@ import { isPlatformAdmin } from "@/lib/admin";
 import { PlanBanner } from "@/components/plan-banner";
 
 // Área privada: nunca se indexa
-export const metadata = { robots: { index: false, follow: false } };
+export const metadata = { title: { default: "Consultorio", template: "%s · VitalIA" }, robots: { index: false, follow: false } };
 
 const nav = [
   { href: "/consultorio", label: "Inicio", icon: "home" },
+  { href: "/consultorio/notificaciones", label: "Notificaciones", icon: "bell", liveCount: true },
   { href: "/consultorio/pacientes", label: "Pacientes", section: "Consulta", icon: "patients" },
   { href: "/consultorio/agenda", label: "Agenda", section: "Consulta", icon: "agenda" },
   { href: "/consultorio/mensajes", label: "Mensajes", section: "Consulta", icon: "messages" },
@@ -30,5 +31,5 @@ const nav = [
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("nutriologo");
   const items = (await isPlatformAdmin(s.userId)) ? [...nav, { href: "/admin", label: "Administración", section: "VitalIA", icon: "crown" }] : nav;
-  return <AppShell nav={items} user={s.fullName ?? s.email}><PlanBanner />{children}</AppShell>;
+  return <AppShell nav={items} user={s.fullName ?? s.email} notifications><PlanBanner />{children}</AppShell>;
 }

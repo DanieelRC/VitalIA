@@ -1,20 +1,21 @@
-import { ActionForm, SubmitButton } from "@/components/form";
-import { Badge, Button, Card, Empty, Field, Input, Select } from "@/components/ui";
+import { ActionForm, ConfirmButton, SubmitButton } from "@/components/form";
+import { Badge, Button, Card, Empty, Field, fmtDate, Input, Select, Textarea } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
-import { assignRoutine, assignSupplement, toggleAssignment } from "./actions";
+import { addTask, assignRoutine, assignSupplement, deleteTask, toggleAssignment } from "./actions";
 
 export default async function Indicaciones({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const [sups, routines, ps, pr] = await Promise.all([
+  const [sups, routines, ps, pr, tasks] = await Promise.all([
     supabase.from("supplements").select("id, name, typical_dose").order("name"),
     supabase.from("routines").select("id, name, type, level").order("name"),
     supabase.from("patient_supplements").select("*, supplements(name, contraindications)").eq("patient_id", id).order("created_at", { ascending: false }),
     supabase.from("patient_routines").select("*, routines(name, type, level)").eq("patient_id", id).order("created_at", { ascending: false }),
+    supabase.from("patient_tasks").select("id, title, details, due_date, done_at").eq("patient_id", id).order("done_at", { nullsFirst: true }).order("created_at", { ascending: false }),
   ]);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 xl:grid-cols-2">
       <Card title="Suplementación">
         <ActionForm action={assignSupplement.bind(null, id)} resetOnOk className="mb-4 grid gap-2">
           <Field label="Suplemento">
@@ -48,27 +49,30 @@ export default async function Indicaciones({ params }: { params: Promise<{ id: s
         ) : <Empty>Sin suplementos indicados.</Empty>}
       </Card>
 
-      <Card title="Rutinas de ejercicio">
+      <Card title="Actividad física y rutinas">
         <ActionForm action={assignRoutine.bind(null, id)} resetOnOk className="mb-4 grid gap-2">
-          <Field label="Rutina">
-            <Select name="routine_id" required defaultValue="">
-              <option value="" disabled>Selecciona…</option>
+          <Field label="Rutina del catálogo (opcional)">
+            <Select name="routine_id" defaultValue="">
+              <option value="">Sin rutina · solo indicación</option>
               {routines.data?.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.type} · {x.level}</option>)}
             </Select>
           </Field>
+          <Field label="Actividad física indicada" hint="Si no eliges rutina, describe aquí la actividad">
+            <Input name="activity" placeholder="Ej. Entrenamiento de fuerza" maxLength={1000} />
+          </Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Frecuencia"><Input name="frequency" placeholder="3 veces por semana" /></Field>
+            <Field label="Frecuencia"><Input name="frequency" placeholder="Lunes a viernes, un día de descanso" /></Field>
             <Field label="Indicaciones"><Input name="notes" /></Field>
           </div>
-          <div><SubmitButton size="sm">Asignar</SubmitButton></div>
+          <div><SubmitButton size="sm">Indicar</SubmitButton></div>
         </ActionForm>
         {pr.data?.length ? (
           <ul className="divide-y divide-border text-sm">
             {pr.data.map((a) => (
               <li key={a.id} className="flex items-start justify-between gap-2 py-2">
                 <div>
-                  <p className="font-medium">{a.routines?.name} {!a.active && <Badge>Suspendida</Badge>}</p>
-                  <p className="text-muted">{[a.routines?.type, a.frequency, a.notes].filter(Boolean).join(" · ")}</p>
+                  <p className="font-medium">{a.routines?.name ?? a.activity ?? "Actividad física"} {!a.active && <Badge>Suspendida</Badge>}</p>
+                  <p className="text-muted">{[a.routines?.type, a.routines ? a.activity : null, a.frequency, a.notes].filter(Boolean).join(" · ")}</p>
                 </div>
                 <form action={async () => { "use server"; await toggleAssignment(id, "patient_routines", a.id, !a.active); }}>
                   <Button size="sm" variant="ghost">{a.active ? "Suspender" : "Reactivar"}</Button>
@@ -76,7 +80,33 @@ export default async function Indicaciones({ params }: { params: Promise<{ id: s
               </li>
             ))}
           </ul>
-        ) : <Empty>Sin rutinas asignadas.</Empty>}
+        ) : <Empty>Sin actividad física indicada.</Empty>}
+      </Card>
+
+      <Card title="Tareas para el paciente" className="xl:col-span-2">
+        <ActionForm action={addTask.bind(null, id)} resetOnOk className="mb-4 grid gap-2 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end">
+          <Field label="Tarea"><Input name="title" required minLength={2} maxLength={200} placeholder="Enviar su rutina de ejercicio" /></Field>
+          <Field label="Detalle (opcional)"><Textarea name="details" rows={1} maxLength={2000} placeholder="Especificar peso, cardio y tipo de ejercicio" /></Field>
+          <Field label="Para cuándo"><Input name="due_date" type="date" /></Field>
+          <div><SubmitButton size="sm">Agregar</SubmitButton></div>
+        </ActionForm>
+        {tasks.data?.length ? (
+          <ul className="divide-y divide-border text-sm">
+            {tasks.data.map((t) => (
+              <li key={t.id} className="flex items-start justify-between gap-2 py-2">
+                <div>
+                  <p className={t.done_at ? "font-medium text-muted line-through" : "font-medium"}>{t.title}</p>
+                  {t.details && <p className="text-muted">{t.details}</p>}
+                  <p className="mt-0.5 text-xs">
+                    {t.done_at ? <Badge tone="primary">Hecha {fmtDate(t.done_at)}</Badge> : <Badge tone="warn">Pendiente</Badge>}
+                    {t.due_date && <span className="ml-2 text-muted">Para el {fmtDate(t.due_date)}</span>}
+                  </p>
+                </div>
+                <form action={async () => { "use server"; await deleteTask(id, t.id); }}><ConfirmButton message="¿Eliminar esta tarea?">Eliminar</ConfirmButton></form>
+              </li>
+            ))}
+          </ul>
+        ) : <Empty>Sin tareas. El paciente las verá en su portal y podrá marcarlas como hechas.</Empty>}
       </Card>
     </div>
   );

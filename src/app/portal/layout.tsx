@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/supabase/server";
 import { ConsentBanner } from "@/components/consent-banner";
 
 // Área privada: nunca se indexa
-export const metadata = { robots: { index: false, follow: false } };
+export const metadata = { title: { default: "Mi portal", template: "%s · VitalIA" }, robots: { index: false, follow: false } };
 
 const nav = [
   { href: "/portal", label: "Inicio", icon: "home" },

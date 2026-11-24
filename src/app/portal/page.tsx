@@ -6,6 +6,8 @@ import { recipeImageUrls } from "@/lib/recipe-images";
 import { DayLog } from "@/components/day-log";
 import { fmtDateTime, LinkButton } from "@/components/ui";
 import type { MealPlan } from "@/lib/data";
+import { PortalTasks, type PortalTask } from "@/components/portal-tasks";
+import { aversionHits, parseAversions } from "@/lib/aversions";
 import { createClient, requireRole } from "@/lib/supabase/server";
 import { CLINIC_TZ, todayLocal } from "@/lib/time";
 
@@ -17,14 +19,18 @@ export default async function PortalHome() {
   const s = await requireRole("paciente");
   const supabase = await createClient();
   const pid = s.patientId!;
-  const [plan, appt, last, unread, dayLog, checks, me] = await Promise.all([
+  const [plan, appt, last, unread, dayLog, checks, me, tasks] = await Promise.all([
     supabase.from("meal_plans").select("name, kcal_target, meals, menu").eq("patient_id", pid).eq("status", "activo").maybeSingle(),
     supabase.from("appointments").select("starts_at, status").eq("patient_id", pid).gte("starts_at", new Date().toISOString()).neq("status", "cancelada").order("starts_at").limit(1).maybeSingle(),
     supabase.from("progress_logs").select("weight_kg, logged_at").eq("patient_id", pid).not("weight_kg", "is", null).order("logged_at", { ascending: false }).order("created_at", { ascending: false }).limit(2),
     supabase.from("messages").select("id", { count: "exact", head: true }).eq("patient_id", pid).is("read_at", null).neq("sender_id", s.userId),
     supabase.from("daily_logs").select("water_glasses, satiety, digestion, energy").eq("patient_id", pid).eq("day", todayLocal()).maybeSingle(),
     supabase.from("meal_checks").select("meal, done, recipe_id").eq("patient_id", pid).eq("day", todayLocal()),
-    supabase.from("my_patient").select("allergies").maybeSingle(),
+    supabase.from("my_patient").select("allergies, food_aversions").maybeSingle(),
+    // Pendientes y las tareas hechas en la última semana
+    supabase.from("patient_tasks").select("id, title, details, due_date, done_at").eq("patient_id", pid)
+      .or(`done_at.is.null,done_at.gte.${new Date(Date.now() - 7 * 864e5).toISOString()}`)
+      .order("due_date", { nullsFirst: false }).order("created_at"),
   ]);
 
   const now = new Date();
@@ -43,7 +49,8 @@ export default async function PortalHome() {
   // Los cambios sugeridos nunca incluyen recetas con ingredientes a los que el paciente es alérgico
   const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const allergens = ((me.data?.allergies ?? []) as string[]).map((a) => plain(a).trim().replace(/s$/, "")).filter((a) => a.length >= 3);
-  const safe = (r: R) => !allergens.some((a) => plain(`${r.name} ${(r.ingredients ?? []).map((i) => i.name).join(" ")}`).includes(a));
+  const avoid = parseAversions(me.data?.food_aversions).filter((a) => a.mode === "evitar");
+  const safe = (r: R) => !allergens.some((a) => plain(`${r.name} ${(r.ingredients ?? []).map((i) => i.name).join(" ")}`).includes(a)) && !aversionHits(r, avoid).length;
   const timeOf = (name: string) => (/desayun/i.test(name) ? "desayuno" : /colaci|snack|merienda|refrigerio/i.test(name) ? "colacion" : /cena/i.test(name) ? "cena" : "comida");
   const checkOf = new Map((checks.data ?? []).map((c) => [c.meal as number, c]));
   const draft = (p?.meals ?? []).map((m, i) => {
@@ -88,6 +95,8 @@ export default async function PortalHome() {
           </div>
         </section>
       )}
+
+      {(tasks.data?.length ?? 0) > 0 && <PortalTasks tasks={tasks.data as PortalTask[]} />}
 
       <DayLog initial={dayLog.data ?? { water_glasses: 0, satiety: null, digestion: null, energy: null }} />
       <QuickWeight last={w[0]?.weight_kg ? Number(w[0].weight_kg) : null} />

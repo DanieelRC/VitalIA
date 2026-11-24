@@ -9,7 +9,10 @@ import { todayLocal } from "@/lib/time";
 import { deleteMeasurement, saveMeasurement } from "./actions";
 import { BIA, CIRC, DIAM, FOLDS } from "./fields";
 
-const label = (k: string) => ({ muneca: "muñeca", triceps: "tríceps", biceps: "bíceps", humero: "húmero", femur: "fémur", suprailiaco: "suprailíaco",
+// En pliegues, «muslo» es el pliegue del muslo (no la circunferencia media)
+const label = (k: string, pre = "") => (pre === "s" && k === "muslo" ? "muslo" : undefined) ?? ({ muneca: "muñeca", triceps: "tríceps", biceps: "bíceps", humero: "húmero (biepicondíleo)", femur: "fémur", codo: "codo",
+  suprailiaco: "cresta ilíaca (suprailíaco)", supraespinal: "supraespinal", brazo: "brazo relajado", brazo_contraido: "brazo contraído",
+  muslo: "muslo medio", muslo_superior: "muslo superior", subescapular: "subescapular",
   grasa_pct: "% grasa", musculo_kg: "músculo (kg)", agua_pct: "% agua", visceral: "grasa visceral" } as Record<string, string>)[k] ?? k;
 
 type Row = { id: string; measured_at: string; weight_kg: number | null; height_cm: number | null; circumferences: Record<string, number>; results: Record<string, { value: number | string; label?: string; method?: string }> };
@@ -39,11 +42,11 @@ export default async function Antropometria({ params }: { params: Promise<{ id: 
             <Field label="Peso (kg)"><Input name="weight_kg" inputMode="decimal" /></Field>
             <Field label="Talla (cm)"><Input name="height_cm" inputMode="decimal" defaultValue={latest?.height_cm ?? ""} /></Field>
           </div>
-          {[["Circunferencias (cm)", "c", CIRC], ["Pliegues cutáneos (mm)", "s", FOLDS], ["Diámetros óseos (cm)", "d", DIAM], ["Bioimpedancia (opcional)", "b", BIA]].map(([t, pre, keys]) => (
+          {[["Circunferencias (cm)", "c", CIRC], ["Pliegues cutáneos (mm)", "s", FOLDS], ["Diámetros óseos (cm · si los anotas en mm se convierten solos)", "d", DIAM], ["Bioimpedancia (opcional)", "b", BIA]].map(([t, pre, keys]) => (
             <fieldset key={pre as string}>
               <legend className="mb-2 text-sm font-semibold">{t as string}</legend>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                {(keys as string[]).map((k) => <Field key={k} label={label(k)}><Input name={`${pre}_${k}`} inputMode="decimal" /></Field>)}
+                {(keys as string[]).map((k) => <Field key={k} label={label(k, pre as string)}><Input name={`${pre}_${k}`} inputMode="decimal" /></Field>)}
               </div>
             </fieldset>
           ))}

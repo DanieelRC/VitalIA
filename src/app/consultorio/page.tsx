@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bot, Calculator, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Bell, Bot, Calculator, SlidersHorizontal, UserPlus } from "lucide-react";
 import { Badge, Card, Empty, fmtDateTime } from "@/components/ui";
 import { getSession } from "@/lib/supabase/server";
 import { CLINIC_TZ } from "@/lib/time";
@@ -20,7 +20,7 @@ export default async function Dashboard() {
   const greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
   const today = new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, weekday: "long", day: "numeric", month: "long" }).format(now);
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-  const [patients, appts, unread, usage, settings, pending, alerts] = await Promise.all([
+  const [patients, appts, unread, usage, settings, pending, alerts, notif, notifImportant] = await Promise.all([
     supabase.from("patients").select("id", { count: "exact", head: true }).eq("active", true),
     supabase.from("appointments").select("id, starts_at, status, reason, patients(full_name)")
       .gte("starts_at", new Date().toISOString()).neq("status", "cancelada").order("starts_at").limit(8),
@@ -30,6 +30,8 @@ export default async function Dashboard() {
     supabase.from("ai_settings").select("monthly_budget_usd").single(),
     supabase.from("appointments").select("id", { count: "exact", head: true }).eq("status", "solicitada"),
     followUpAlerts(supabase),
+    supabase.from("staff_notifications").select("id", { count: "exact", head: true }).is("read_at", null),
+    supabase.from("staff_notifications").select("id", { count: "exact", head: true }).is("read_at", null).in("priority", ["urgente", "alta"]),
   ]);
   const sub = await getSubscription();
   const spent = (usage.data ?? []).reduce((a, r) => a + Number(r.cost_usd), 0);
@@ -69,6 +71,16 @@ export default async function Dashboard() {
           ))}
         </dl>
       </section>
+      {(notif.count ?? 0) > 0 && (
+        <Link href="/consultorio/notificaciones" className={`mt-4 flex items-center gap-3 rounded-2xl border p-4 shadow-soft transition-colors ${notifImportant.count ? "border-danger/40 bg-danger-soft hover:border-danger" : "border-border bg-surface hover:border-primary/40"}`}>
+          <span className={`grid size-11 shrink-0 place-items-center rounded-full ${notifImportant.count ? "bg-danger text-white" : "bg-primary-soft text-primary"}`}><Bell className="size-5" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Tienes {notif.count} notificaci{notif.count === 1 ? "ón" : "ones"} sin leer</span>
+            <span className="block text-sm text-muted">{notifImportant.count ? `${notifImportant.count} importante${notifImportant.count === 1 ? "" : "s"}: revísala${notifImportant.count === 1 ? "" : "s"} primero` : "Mensajes, citas, fotos y tareas de tus pacientes"}</span>
+          </span>
+          <span className="text-sm font-semibold text-primary">Ver</span>
+        </Link>
+      )}
       <nav aria-label="Accesos rápidos" className="mt-4 grid gap-3 sm:grid-cols-3">
         {([
           ["/consultorio/formulas", Calculator, "Calculadora", "Composición, energía, macros y más, con rangos"],

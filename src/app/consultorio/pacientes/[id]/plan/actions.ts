@@ -5,11 +5,13 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/form";
 import { scaleTemplate } from "@/lib/nutrition/templates";
 import { createClient, requireRole } from "@/lib/supabase/server";
+import { checkMenu, parseAversions, type RecipeLike } from "@/lib/aversions";
 
 const planSchema = z.object({
   name: z.string().trim().min(1).max(200),
   status: z.enum(["borrador", "activo", "archivado"]),
   start_date: z.string().nullable(),
+  end_date: z.string().nullable().optional(),
   energy: z.record(z.string(), z.union([z.number(), z.string()])),
   kcal_target: z.number().min(300).max(10000),
   macros: z.object({
@@ -39,7 +41,31 @@ export async function savePlan(patientId: string, planId: string | null, payload
   const pctSum = parsed.data.meals.reduce((a, m) => a + m.kcal_pct, 0);
   if (Math.abs(pctSum - 100) > 0.5) return { error: `La distribución por tiempos suma ${pctSum} %; debe sumar 100 %.` };
 
+  const d = parsed.data;
+  if (d.end_date && d.start_date && d.end_date < d.start_date) return { error: "La fecha de fin debe ser posterior al inicio." };
+
   const supabase = await createClient();
+  // Alimentos rechazados: los de «evitar» no pueden ir en un plan activo; los de «reducir» solo avisan
+  let warning: string | undefined;
+  if (d.menu.length) {
+    const ids = [...new Set(d.menu.map((x) => x.recipe_id).filter(Boolean))] as string[];
+    const [{ data: pt }, { data: rs }] = await Promise.all([
+      supabase.from("patients").select("food_aversions").eq("id", patientId).single(),
+      ids.length ? supabase.from("recipes").select("id, name, ingredients").in("id", ids) : Promise.resolve({ data: [] as { id: string; name: string; ingredients: unknown }[] }),
+    ]);
+    const aversions = parseAversions(pt?.food_aversions);
+    if (aversions.length) {
+      const map = new Map((rs ?? []).map((r) => [r.id, r as RecipeLike]));
+      const check = checkMenu(d.menu, map, aversions);
+      const avoid = [...new Set(check.avoided.flatMap((x) => x.foods))];
+      if (avoid.length && d.status === "activo") return { error: `El menú incluye alimentos que el paciente debe evitar (${avoid.join(", ")}). Cámbialos o guarda el plan como borrador.` };
+      const notes = [
+        avoid.length ? `incluye alimentos a evitar (${avoid.join(", ")})` : "",
+        ...check.exceeded.map((x) => `${x.food} aparece ${x.count} veces (máx. ${x.max})`),
+      ].filter(Boolean);
+      if (notes.length) warning = `Guardado con avisos: ${notes.join("; ")}.`;
+    }
+  }
   if (parsed.data.status === "activo") {
     let q = supabase.from("meal_plans").update({ status: "archivado" }).eq("patient_id", patientId).eq("status", "activo");
     if (planId) q = q.neq("id", planId);
@@ -51,7 +77,7 @@ export async function savePlan(patientId: string, planId: string | null, payload
     : await supabase.from("meal_plans").insert(row).select("id").single();
   if (res.error) return { error: res.error.message };
   revalidatePath(`/consultorio/pacientes/${patientId}/plan`);
-  return { ok: true, id: res.data.id as string };
+  return { ok: true, id: res.data.id as string, warning };
 }
 
 /** Guarda un plan existente como plantilla reutilizable (sin datos del paciente). */

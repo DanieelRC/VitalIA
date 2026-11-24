@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
+import { CountBadge } from "./notification-summary";
 import {
   Bell, Camera, Menu, ShieldCheck, Repeat, ShoppingBasket, SlidersHorizontal, Wallet, X, LayoutDashboard, Building2, Receipt, ScrollText, Crown,
   Apple, BookOpen, Bot, CalendarDays, Calculator, ChartLine, ClipboardList, Dumbbell, FileText, FolderOpen, Home,
@@ -15,7 +16,7 @@ const ICONS: Record<string, LucideIcon> = {
   settings: Settings, plan: Salad, recall: ClipboardList, progress: ChartLine, files: FolderOpen, scale: Scale, meal: UtensilsCrossed, basket: ShoppingBasket, swap: Repeat, camera: Camera, bell: Bell, wallet: Wallet, sliders: SlidersHorizontal, shield: ShieldCheck, dashboard: LayoutDashboard, clinics: Building2, receipt: Receipt, log: ScrollText, crown: Crown,
 };
 
-export type NavItem = { href: string; label: string; section?: string; icon?: string; short?: string };
+export type NavItem = { href: string; label: string; section?: string; icon?: string; short?: string; liveCount?: boolean };
 
 const isActive = (path: string, href: string) => path === href || (href.split("/").length > 2 && path.startsWith(href + "/"));
 
@@ -43,6 +44,7 @@ export function NavLinks({ items }: { items: NavItem[] }) {
             >
               {Icon && <Icon className={clsx("size-4 shrink-0 transition-transform duration-300 ease-out-expo", !active && "group-hover:scale-110")} strokeWidth={active ? 2.4 : 2} />}
               <span className="truncate">{it.label}</span>
+              {it.liveCount && <CountBadge className="ml-auto" />}
             </Link>
           </div>
         );
@@ -52,7 +54,7 @@ export function NavLinks({ items }: { items: NavItem[] }) {
 }
 
 /** Menú desplegable en teléfono: se cierra solo al navegar. */
-export function MobileMenu({ brand, children }: { brand: React.ReactNode; children: React.ReactNode }) {
+export function MobileMenu({ brand, extra, children }: { brand: React.ReactNode; extra?: React.ReactNode; children: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
@@ -60,10 +62,13 @@ export function MobileMenu({ brand, children }: { brand: React.ReactNode; childr
     <div className="md:hidden">
       <div className="flex h-14 items-center justify-between px-4">
         {brand}
+        <div className="flex items-center gap-2">
+        {extra}
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={open ? "Cerrar menú" : "Abrir menú"}
           className="grid size-9 place-items-center rounded-full bg-field-2 transition-transform duration-200 active:scale-95">
           {open ? <X className="size-4" /> : <Menu className="size-4" />}
         </button>
+        </div>
       </div>
       <div className={clsx("grid transition-[grid-template-rows] duration-300 ease-out-expo", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
         <div className="overflow-hidden" inert={!open}>

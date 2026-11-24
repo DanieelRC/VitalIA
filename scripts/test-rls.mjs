@@ -173,6 +173,35 @@ await admin.from("patients").update({ target_weight_kg: 62.5, custom: { c_secret
 const { data: mine2 } = await c.from("my_patient").select("*").single();
 check("Paciente ve su peso meta pero no los campos propios del consultorio", Number(mine2.target_weight_kg) === 62.5 && !("custom" in mine2) && !("personal_history" in mine2));
 
+// ---- Primera consulta: alimentos rechazados y tareas ----
+await admin.from("patients").update({ food_aversions: [{ food: "cebolla", mode: "evitar", max_week: 0 }] }).eq("id", A.p.id);
+const { data: mine3 } = await c.from("my_patient").select("food_aversions").single();
+check("Paciente ve sus alimentos rechazados", mine3?.food_aversions?.[0]?.food === "cebolla");
+const { error: avEdit } = await c.from("my_patient").update({ food_aversions: [] }).eq("id", A.p.id);
+check("Paciente no puede cambiar sus alimentos rechazados", !!avEdit);
+const { data: taskA } = await admin.from("patient_tasks").insert({ patient_id: A.p.id, title: "Enviar rutina" }).select().single();
+const { data: taskB } = await admin.from("patient_tasks").insert({ patient_id: B.p.id, title: "Tarea de B" }).select().single();
+const { data: tasksSeen } = await c.from("patient_tasks").select("id");
+check("Paciente solo ve sus tareas", tasksSeen?.length === 1 && tasksSeen[0].id === taskA.id);
+await c.rpc("set_task_done", { p_task: taskA.id, p_done: true });
+await c.rpc("set_task_done", { p_task: taskB.id, p_done: true });
+const { data: tA } = await admin.from("patient_tasks").select("done_at").eq("id", taskA.id).single();
+const { data: tB } = await admin.from("patient_tasks").select("done_at").eq("id", taskB.id).single();
+check("Paciente marca su tarea pero no la de otro", !!tA.done_at && !tB.done_at);
+const { data: tUpd } = await c.from("patient_tasks").update({ title: "cambiado" }).eq("id", taskA.id).select("id");
+const { error: tIns } = await c.from("patient_tasks").insert({ patient_id: A.p.id, title: "propia" });
+check("Paciente no edita ni crea tareas", (tUpd ?? []).length === 0 && !!tIns);
+await admin.from("patient_tasks").delete().in("id", [taskA.id, taskB.id]);
+
+// ---- Notificaciones del nutriólogo ----
+const { data: notifRows } = await admin.from("staff_notifications").select("kind, title").eq("patient_id", A.p.id);
+check("Completar una tarea avisa al nutriólogo", (notifRows ?? []).some((n) => n.kind === "tarea"));
+const { data: notifSeen } = await c.from("staff_notifications").select("id");
+const { error: notifIns } = await c.from("staff_notifications").insert({ clinic_id: CLINIC, kind: "mensaje", title: "falso" });
+const { error: notifRpc } = await c.rpc("notify_staff", { p_clinic: CLINIC, p_patient: A.p.id, p_kind: "alarma", p_priority: "urgente", p_title: "falso", p_body: null, p_url: null });
+check("Paciente no lee ni crea notificaciones del consultorio", (notifSeen ?? []).length === 0 && !!notifIns && !!notifRpc);
+await admin.from("staff_notifications").delete().eq("patient_id", A.p.id);
+
 for (const t of ["macro_presets", "meal_presets", "custom_formulas", "custom_factors", "custom_fields", "soap_templates"]) {
   const { data: rows } = await c.from(t).select("id").limit(1);
   const { error: ins } = await c.from(t).insert(t === "custom_factors" ? { kind: "actividad", label: "x", value: 1.5 } : t === "custom_formulas" ? { name: "x", expression: "peso" } : t === "custom_fields" ? { key: "c_x", label: "x" } : t === "macro_presets" ? { name: "x", protein_pct: 20, fat_pct: 30, carbs_pct: 50 } : t === "meal_presets" ? { name: "x", meals: [] } : { name: "x" });
@@ -232,6 +261,11 @@ const [p2, cons2, msg2, set2, ai2, grp2, foods2, cl2, tpl2] = await Promise.all(
   n2.from("plan_templates").select("id"),
 ]);
 check("Otro consultorio no ve pacientes, consultas ni mensajes ajenos", (p2.data ?? []).length === 0 && (cons2.data ?? []).length === 0 && (msg2.data ?? []).length === 0);
+await admin.rpc("notify_staff", { p_clinic: CLINIC, p_patient: null, p_kind: "pago", p_priority: "alta", p_title: "Aviso de prueba RLS", p_body: null, p_url: null });
+const { data: notif2 } = await n2.from("staff_notifications").select("id");
+const { data: notif2upd } = await n2.from("staff_notifications").update({ read_at: new Date().toISOString() }).eq("title", "Aviso de prueba RLS").select("id");
+check("Otro consultorio no ve ni marca notificaciones ajenas", (notif2 ?? []).length === 0 && (notif2upd ?? []).length === 0);
+await admin.from("staff_notifications").delete().eq("title", "Aviso de prueba RLS");
 check("Otro consultorio solo ve su configuración y su IA", set2.data?.length === 1 && set2.data[0].clinic_id === CLINIC2 && ai2.data?.length === 1 && ai2.data[0].clinic_id === CLINIC2);
 check("Otro consultorio tiene su propia copia de los grupos de equivalentes", (grp2.data ?? []).length > 0 && grp2.data.every((g) => g.clinic_id === CLINIC2));
 check("Otro consultorio no ve los alimentos propios de otro", !foods2.error && (foods2.data ?? []).every((f) => f.clinic_id === CLINIC2));

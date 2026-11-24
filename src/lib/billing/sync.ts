@@ -72,6 +72,7 @@ async function paymentFailed(inv: Stripe.Invoice) {
   if (!clinic) return;
   const admin = createAdminClient();
   await admin.from("clinics").update({ payment_failed_at: new Date().toISOString() }).eq("id", clinic.id);
+  await admin.rpc("notify_staff", { p_clinic: clinic.id, p_patient: null, p_kind: "pago", p_priority: "urgente", p_title: "No pudimos cobrar tu suscripción", p_body: "Actualiza tu método de pago para no perder el acceso.", p_url: "/consultorio/suscripcion" });
   const { data: cs } = await admin.from("clinic_settings").select("email, name").eq("clinic_id", clinic.id).maybeSingle();
   if (!cs?.email) return;
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";

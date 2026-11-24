@@ -50,7 +50,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ tipo: stri
     filename = `plan-${patientName.replace(/\W+/g, "-")}.pdf`;
     const show = { equivalentes: true, menu: true, recomendaciones: true, intercambios: true, ...(clinic.pdf_sections ?? {}) };
     doc = (
-      <Frame clinic={clinic} title={p.name} subtitle={`${patientName} · Inicio: ${fmt(p.start_date)}`}>
+      <Frame clinic={clinic} title={p.name} subtitle={`${patientName} · ${p.end_date ? `Vigente del ${fmt(p.start_date)} al ${fmt(p.end_date)}` : `Inicio: ${fmt(p.start_date)}`}`}>
         <Box><P>Energía: {p.kcal_target} kcal/día · Proteína {Math.round(p.macros.protein_g)} g · Lípidos {Math.round(p.macros.fat_g)} g · Hidratos {Math.round(p.macros.carbs_g)} g</P></Box>
         {show.equivalentes && <>
           <Heading>Equivalentes por tiempo de comida</Heading>

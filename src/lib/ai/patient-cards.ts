@@ -1,4 +1,5 @@
 import "server-only";
+import { describeAversions, parseAversions } from "@/lib/aversions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ageFromBirthDate, evaluationLabels } from "@/lib/nutrition";
 import { LAB_BY_KEY, labFlag } from "@/lib/nutrition/labs";
@@ -13,7 +14,7 @@ type Out = Promise<CalcResult | { error: string }>;
  */
 export async function patientCard(supabase: SupabaseClient, id: string, anon = false): Out {
   const [p, a, plan, labs, prog] = await Promise.all([
-    supabase.from("patients").select("full_name, birth_date, sex, goal, pathologies, allergies, target_weight_kg").eq("id", id).maybeSingle(),
+    supabase.from("patients").select("full_name, birth_date, sex, goal, pathologies, allergies, target_weight_kg, food_aversions, lifestyle").eq("id", id).maybeSingle(),
     supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, results").eq("patient_id", id).order("measured_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("meal_plans").select("name, kcal_target, macros, meals").eq("patient_id", id).eq("status", "activo").maybeSingle(),
     supabase.from("lab_results").select("taken_on, values").eq("patient_id", id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
@@ -28,6 +29,9 @@ export async function patientCard(supabase: SupabaseClient, id: string, anon = f
   if (d.goal) R.push({ etiqueta: "Objetivo", valor: d.goal });
   if (d.pathologies?.length) R.push({ etiqueta: "Condiciones", valor: d.pathologies.join(", ") });
   R.push({ etiqueta: "Alergias / intolerancias", valor: d.allergies?.length ? d.allergies.join(", ") : "ninguna registrada" });
+  R.push({ etiqueta: "Alimentos rechazados", valor: describeAversions(parseAversions(d.food_aversions)) });
+  const ls = (d.lifestyle ?? {}) as Record<string, string>;
+  if (ls.peso_habitual) R.push({ etiqueta: "Peso habitual", valor: `${ls.peso_habitual} kg${ls.peso_habitual_desde ? ` (${ls.peso_habitual_desde})` : ""}` });
   if (d.target_weight_kg) R.push({ etiqueta: "Peso meta", valor: `${Number(d.target_weight_kg)} kg` });
 
   const m = a.data;

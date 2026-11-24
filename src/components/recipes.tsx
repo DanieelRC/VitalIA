@@ -29,7 +29,7 @@ export function RecipeFilters({ q, tag, meal }: { q?: string; tag?: string; meal
   );
 }
 
-export function RecipeGrid({ recipes, base }: { recipes: (Pick<Recipe, "id" | "name" | "description" | "meal_time" | "tags" | "kcal" | "prep_minutes" | "is_base"> & { equivalents?: Record<string, number>; cover?: string | null })[]; base: string }) {
+export function RecipeGrid({ recipes, base }: { recipes: (Pick<Recipe, "id" | "name" | "description" | "meal_time" | "tags" | "kcal" | "prep_minutes" | "is_base"> & { equivalents?: Record<string, number>; cover?: string | null; note?: string | null })[]; base: string }) {
   if (!recipes.length) return <Empty>No hay recetas con esos filtros.</Empty>;
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -45,6 +45,7 @@ export function RecipeGrid({ recipes, base }: { recipes: (Pick<Recipe, "id" | "n
             {r.description && <p className="mt-1 line-clamp-2 text-sm text-muted">{r.description}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-1">
               {r.prep_minutes ? <span className="mr-1 flex items-center gap-1 text-xs text-muted"><Clock className="size-3.5" />{r.prep_minutes} min</span> : null}
+              {r.note && <Badge tone="warn">{r.note}</Badge>}
               {r.tags.map((t) => <Badge key={t} tone="info">{RECIPE_TAGS[t] ?? t}</Badge>)}
             </div>
           </div>
