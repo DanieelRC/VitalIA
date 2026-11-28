@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { queriesFor } from "@/lib/ai/meter";
 import {
   ArrowRight, Bot, Calculator, CalendarDays, ClipboardList, FileText, LockKeyhole, MessageCircle, Ruler, ShieldCheck, Smartphone, Sparkles, Utensils,
 } from "lucide-react";
@@ -267,7 +268,7 @@ function Plans({ plans }: { plans: LandingPlan[] }) {
               <ul className="mt-4 flex-1 space-y-1.5 text-sm text-muted">
                 <li>Copiloto y asistente con IA</li>
                 <li>Portal del paciente</li>
-                <li>Hasta ${p.ai_budget_usd} USD de IA al mes</li>
+                <li>≈ {queriesFor(p.ai_budget_usd)} consultas al asistente IA al mes</li>
               </ul>
               <Link href="/registro" className={cn(cta, "mt-6 h-10 text-sm", featured ? "bg-primary text-primary-fg hover:brightness-110" : "border border-border hover:border-primary/50 hover:bg-primary-soft/50")}>
                 Probar 14 días

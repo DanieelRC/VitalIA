@@ -5,7 +5,7 @@ import { getSession } from "@/lib/supabase/server";
 import { CLINIC_TZ } from "@/lib/time";
 import { followUpAlerts, type AlertKind } from "@/lib/alerts";
 import { createClient } from "@/lib/supabase/server";
-import { getSubscription } from "@/lib/plan";
+import { proMeter, type ProMeter } from "@/lib/ai/meter";
 import { getClinicSpecialties } from "@/lib/data";
 import { Suspense } from "react";
 import { getChecklist, getOnboarding } from "@/lib/onboarding";
@@ -33,24 +33,21 @@ export default async function Dashboard() {
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: CLINIC_TZ, hour: "numeric", hourCycle: "h23" }).format(now));
   const greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
   const today = new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, weekday: "long", day: "numeric", month: "long" }).format(now);
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-  const [patients, appts, unread, usage, settings, pending, alerts, notif, notifImportant] = await Promise.all([
+  const [patients, appts, unread, pending, alerts, notif, notifImportant] = await Promise.all([
     supabase.from("patients").select("id", { count: "exact", head: true }).eq("active", true).eq("is_demo", false),
     supabase.from("appointments").select("id, starts_at, status, reason, patients(full_name)")
       .gte("starts_at", new Date().toISOString()).neq("status", "cancelada").order("starts_at").limit(8),
     supabase.from("messages").select("patient_id, body, created_at, patients(full_name)")
       .is("read_at", null).order("created_at", { ascending: false }).limit(50),
-    supabase.from("ai_usage").select("cost_usd").gte("created_at", monthStart),
-    supabase.from("ai_settings").select("monthly_budget_usd").single(),
     supabase.from("appointments").select("id", { count: "exact", head: true }).eq("status", "solicitada"),
     followUpAlerts(supabase),
     supabase.from("staff_notifications").select("id", { count: "exact", head: true }).is("read_at", null),
     supabase.from("staff_notifications").select("id", { count: "exact", head: true }).is("read_at", null).in("priority", ["urgente", "alta"]),
   ]);
-  const [sub, specialties, onboarding, checklist] = await Promise.all([getSubscription(), getClinicSpecialties(), getOnboarding(), getChecklist()]);
+  const [specialties, onboarding, checklist] = await Promise.all([getClinicSpecialties(), getOnboarding(), getChecklist()]);
   const showChecklist = !onboarding.checklist_hidden && checklist.steps.some((x) => !x.done);
-  const spent = (usage.data ?? []).reduce((a, r) => a + Number(r.cost_usd), 0);
-  const budget = Math.min(Number(settings.data?.monthly_budget_usd ?? 0), sub?.plan.ai_budget_usd ?? Infinity);
+  const { data: meterData } = await supabase.rpc("my_ai_meter");
+  const ai = meterData ? proMeter(meterData as ProMeter) : null;
   // Mensajes sin leer enviados por pacientes (los del nutriólogo se marcan al abrir el hilo)
   const threads = new Map<string, { name: string; body: string; at: string; n: number }>();
   for (const m of unread.data ?? []) {
@@ -74,13 +71,13 @@ export default async function Dashboard() {
             ["Pacientes activos", patients.count ?? 0, "/consultorio/pacientes", null],
             ["Citas por confirmar", pending.count ?? 0, "/consultorio/agenda", null],
             ["Mensajes sin leer", threads.size, "/consultorio/mensajes", null],
-            ["Gasto de IA del mes", `$${spent.toFixed(2)}`, "/consultorio/ajustes", budget ? Math.min(100, Math.round((spent / budget) * 100)) : 0],
+            ["Consultas de IA restantes", ai ? `≈ ${ai.remaining}` : "—", "/consultorio/ajustes#uso-ia", ai?.pct ?? 0],
           ] as const).map(([label, value, href, pct]) => (
             <Link key={label} href={href} className="group bg-field px-5 py-5 transition-colors hover:bg-field-2 sm:px-8">
               <dt className="text-xs text-field-muted">{label}</dt>
               <dd className="tabular mt-1 font-display text-3xl font-extrabold tracking-tight">{value}</dd>
               {pct != null && (
-                <dd className="mt-2"><span className="block h-1.5 overflow-hidden rounded-full bg-field-2 group-hover:bg-field"><span className="block h-full rounded-full" style={{ width: `${pct}%`, background: pct >= 80 ? "var(--g-aoa)" : "var(--g-frutas)" }} /></span><span className="tabular mt-1 block text-[11px] text-field-muted">{pct} % de ${budget.toFixed(2)} USD</span></dd>
+                <dd className="mt-2"><span className="block h-1.5 overflow-hidden rounded-full bg-field-2 group-hover:bg-field"><span className="block h-full rounded-full" style={{ width: `${pct}%`, background: pct >= 80 ? "var(--g-aoa)" : "var(--g-frutas)" }} /></span><span className="tabular mt-1 block text-[11px] text-field-muted">{pct} % usado de ≈ {ai?.total ?? 0} este mes</span></dd>
               )}
             </Link>
           ))}

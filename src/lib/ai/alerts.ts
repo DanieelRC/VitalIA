@@ -1,4 +1,5 @@
 import "server-only";
+import { queriesFor } from "./meter";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmail } from "@/lib/email";
 import { renderEmail } from "@/lib/email-layout";
@@ -18,16 +19,16 @@ export async function maybeSendBudgetAlert(admin: SupabaseClient, clinicId: stri
   if (spent < budget * 0.8) return;
 
   await admin.from("ai_settings").update({ alert_sent_month: month }).eq("clinic_id", clinicId);
-  await admin.rpc("notify_staff", { p_clinic: clinicId, p_patient: null, p_kind: "ia", p_priority: "alta", p_title: "El asistente IA llegó al 80 % del presupuesto", p_body: `Llevas $${spent.toFixed(2)} USD de $${budget.toFixed(2)} este mes.`, p_url: "/consultorio/ajustes" });
+  await admin.rpc("notify_staff", { p_clinic: clinicId, p_patient: null, p_kind: "ia", p_priority: "alta", p_title: "Usaste el 80 % del asistente IA de este mes", p_body: `Te quedan ≈ ${queriesFor(budget - spent)} consultas hasta el día 1.`, p_url: "/consultorio/ajustes" });
   const { data: clinic } = await admin.from("clinic_settings").select("email").eq("clinic_id", clinicId).single();
   if (clinic?.email) {
     const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
-    await sendEmail(clinic.email, "VitalIA: el asistente IA llegó al 80 % del presupuesto", renderEmail({
-      preheader: `Llevas $${spent.toFixed(2)} USD de $${budget.toFixed(2)} este mes.`,
-      badge: { label: "Presupuesto de IA", tone: "warn" },
-      title: "Tu asistente de IA llegó al 80 % del presupuesto",
-      paragraphs: ["Al llegar al 100 %, el asistente se pausa para tus pacientes; tú conservas una reserva para seguir usándolo en consulta. Puedes ajustar el presupuesto cuando quieras."],
-      details: [["Gasto del mes", `$${spent.toFixed(2)} USD`], ["Presupuesto", `$${budget.toFixed(2)} USD`]],
+    await sendEmail(clinic.email, "VitalIA: usaste el 80 % del asistente IA de este mes", renderEmail({
+      preheader: `Te quedan ≈ ${queriesFor(budget - spent)} consultas hasta el día 1.`,
+      badge: { label: "Uso del asistente", tone: "warn" },
+      title: "Usaste el 80 % del asistente IA de este mes",
+      paragraphs: ["Al llegar al 100 %, el asistente se pausa para tus pacientes; tú conservas una reserva para seguir usándolo en consulta. Puedes ajustar el límite en Ajustes o cambiar a un plan con más consultas."],
+      details: [["Usado", `${Math.round((spent / budget) * 100)} %`], ["Consultas restantes", `≈ ${queriesFor(budget - spent)}`]],
       cta: { label: "Ir a Ajustes e IA", url: `${site}/consultorio/ajustes` },
       footer: "Recibes este aviso una vez al mes como responsable del consultorio.",
     }));

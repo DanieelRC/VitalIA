@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { queriesFor } from "@/lib/ai/meter";
 import { Alert, Badge, Card, cn, Empty, fmtDate, PageHeader, Table, Td } from "@/components/ui";
 import { cfdiConfigured } from "@/lib/billing/cfdi";
 import { CFDI_STATUS } from "@/lib/billing/map";
@@ -111,7 +112,7 @@ export default async function Subscription({ searchParams }: { searchParams: Pro
                 <ul className="flex-1 space-y-1 text-sm">
                   <li>Expediente, planes y portal del paciente</li>
                   <li>Copiloto de consulta con IA</li>
-                  <li className="text-muted">Hasta ${p.ai_budget_usd} USD/mes de IA</li>
+                  <li className="text-muted">≈ {queriesFor(Number(p.ai_budget_usd))} consultas al asistente IA al mes</li>
                 </ul>
                 {sub.isOwner
                   ? <PlanChoice code={p.code} name={p.name} price={p.price_mxn} current={current} disabled={tooSmall || p.price_mxn == null && mode !== "trial"} mode={mode} billing={billing} />

@@ -6,7 +6,7 @@ import { useLayoutEffect, type RefObject } from "react";
  * el relleno inferior del <main> (barra de navegación inferior) y el teclado (visualViewport).
  * Así el campo de texto queda siempre a la vista sin desplazar la página.
  */
-export function useFitHeight(ref: RefObject<HTMLElement | null>, min = 320) {
+export function useFitHeight(ref: RefObject<HTMLElement | null>, min = 280) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -16,9 +16,10 @@ export function useFitHeight(ref: RefObject<HTMLElement | null>, min = 320) {
       const padBottom = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
       const aside = document.querySelector("aside");
       const header = aside && getComputedStyle(aside).position === "sticky" && window.innerWidth < 768 ? aside.offsetHeight : 0;
-      // Distancia desde el inicio del documento; si hay mucho contenido arriba, el panel ocupa la pantalla al llegar a él
+      // Si cabe con la altura mínima debajo de lo que hay arriba, el campo de texto se ve sin desplazar;
+      // si no, el panel ocupa la pantalla al llegar a él
       const top = el.getBoundingClientRect().top + window.scrollY;
-      const offset = top > vh * 0.5 ? header + 8 : top;
+      const offset = vh - top - padBottom >= min ? top : header + 8;
       el.style.height = `${Math.max(min, Math.floor(vh - offset - padBottom))}px`;
     };
     fit();
