@@ -44,6 +44,8 @@ const FORMULA_TEXT: Record<EnergyFormula, string> = {
   fao_oms: "a·P + b según sexo y grupo de edad (FAO/OMS 1985)",
   schofield: "a·P + b según sexo y grupo de edad (Schofield)",
   valencia: "a·P + b según sexo y grupo de edad (Valencia, población mexicana)",
+  roza_shizgal: "H: 88.362 + 13.397·P + 4.799·T − 5.677·E · M: 447.593 + 9.247·P + 3.098·T − 4.33·E",
+  schofield_talla: "a·P ± b·T + c según sexo y edad (18–30 / 30–60 años)",
   owen: "H: 879 + 10.2·P · M: 795 + 7.18·P",
   katch_mcardle: "370 + 21.6·MLG",
   cunningham: "500 + 22·MLG",

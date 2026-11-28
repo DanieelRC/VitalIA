@@ -45,6 +45,16 @@ export const energyFormulas = {
     label: "Valencia (población mexicana)",
     fn: ({ weightKg, age, sex }: EnergyInput) => byAge(VALENCIA[sex], Math.max(age, 18), weightKg),
   },
+  roza_shizgal: {
+    label: "Harris-Benedict revisada (Roza-Shizgal, 1984)",
+    fn: ({ weightKg: w, heightCm: h, age: a, sex }: EnergyInput) =>
+      sex === "M" ? 88.362 + 13.397 * w + 4.799 * h - 5.677 * a : 447.593 + 9.247 * w + 3.098 * h - 4.33 * a,
+  },
+  schofield_talla: {
+    label: "Schofield con peso y talla (18–60 años)",
+    fn: ({ weightKg: w, heightCm: h, age, sex }: EnergyInput) =>
+      sex === "M" ? (age < 30 ? 15.057 * w - 0.1 * h + 705.8 : 11.47 * w - 0.026 * h + 877.2) : age < 30 ? 13.623 * w + 2.83 * h + 98.2 : 8.126 * w + 0.014 * h + 843.7,
+  },
   owen: {
     label: "Owen",
     fn: ({ weightKg, sex }: EnergyInput) => (sex === "M" ? 879 + 10.2 * weightKg : 795 + 7.18 * weightKg),
