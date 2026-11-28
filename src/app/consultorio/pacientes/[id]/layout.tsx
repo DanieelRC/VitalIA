@@ -9,6 +9,7 @@ const tabs = [
   { href: "/preconsulta", label: "Pre-consulta" },
   { href: "/expediente", label: "Expediente SOAP" },
   { href: "/antropometria", label: "Antropometría" },
+  { href: "/evaluacion", label: "Evaluación completa" },
   { href: "/plan", label: "Plan alimenticio" },
   { href: "/r24h", label: "Recordatorio 24 h" },
   { href: "/comidas", label: "Comidas" },

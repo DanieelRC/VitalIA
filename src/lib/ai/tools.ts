@@ -10,6 +10,8 @@ import {
 } from "./calc";
 import { evidenceGuard } from "./evidence";
 import { freeSlots, type Availability } from "@/lib/slots";
+import { CATEGORY_LABEL, evaluateAll, FORMULA_BY_ID, FORMULAS as REGISTRY, INPUTS, runFormula, type Category, type FormulaDef, type FormulaResult, type InputKey, type Values } from "@/lib/nutrition/registry";
+import { patientValues } from "@/lib/nutrition/patient-values";
 import { CLINIC_TZ, isoToLocal, localToISO, todayLocal } from "@/lib/time";
 import { evolutionCard, patientCard } from "./patient-cards";
 
@@ -246,6 +248,59 @@ export function proTools(supabase: SupabaseClient, onCard: (c: CalcResult) => vo
         return card({
           titulo: "Recetas del recetario", datos: [p.tiempo, p.condicion, p.kcal_max ? `≤ ${p.kcal_max} kcal` : ""].filter(Boolean) as string[],
           resultados: data.map((r) => ({ etiqueta: `${r.name} · ${r.meal_time}`, valor: `${Math.round(Number(r.kcal ?? 0))} kcal · P ${Number(r.protein_g ?? 0)} · L ${Number(r.fat_g ?? 0)} · HC ${Number(r.carbs_g ?? 0)} g`, nota: (r.tags as string[]).join(", ") || undefined })),
+        });
+      },
+    }),
+
+    // ---- Registro de fórmulas del manual (las mismas de la calculadora y de la Evaluación completa)
+    listar_formulas: tool({
+      description: `Busca en el registro de fórmulas clínicas del manual (${REGISTRY.length} fórmulas: peso teórico, % de peso, talla estimada, complexión, % de grasa, masa muscular, índices del brazo y percentiles de Frisancho, ICC, ICE, MUST, NRI, INP, PINI, bioquímicos, GET IOM, Ireton-Jones…). Devuelve id, datos que pide y fuente. Úsala antes de calcular_formula si no sabes el id.`,
+      inputSchema: z.object({ buscar: z.string().max(80).optional().describe("Texto a buscar (p. ej. 'grasa', 'Frisancho', 'talla rodilla')"), categoria: z.enum(Object.keys(CATEGORY_LABEL) as [Category, ...Category[]]).optional() }),
+      execute: async ({ buscar, categoria }) => {
+        const q = (buscar ?? "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+        const found = REGISTRY.filter((d) => (!categoria || d.category === categoria) && (!q || `${d.id} ${d.label} ${d.source}`.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").includes(q))).slice(0, 25);
+        return { formulas: found.map((d) => ({ id: d.id, nombre: d.label, datos: d.inputs, opcionales: d.optional ?? [], fuente: d.source })), claves_de_datos: Object.fromEntries(Object.entries(INPUTS).map(([k, d]) => [k, `${d.label}${d.unit ? ` (${d.unit})` : ""}${d.options ? `: ${d.options.map((o) => `${o.value}=${o.label}`).join(", ")}` : ""}`])) };
+      },
+    }),
+
+    calcular_formula: tool({
+      description: "Calcula cualquier fórmula del registro por su id (ver listar_formulas) con los datos dados. Sexo: 'M' o 'F'. Pliegues en mm, perímetros en cm, peso en kg, talla en cm, albúmina en g/dL. Las opciones se pasan con su valor (p. ej. periodo '3m', actividad_iom 'activa').",
+      inputSchema: z.object({ id: z.string().max(60), datos: z.record(z.string(), z.union([z.number(), z.string()])) }),
+      execute: async ({ id, datos }) => {
+        const def = FORMULA_BY_ID[id];
+        if (!def) return { error: `No existe la fórmula "${id}". Usa listar_formulas.` };
+        const numeric = Object.fromEntries(Object.entries(datos).filter(([k, v]) => typeof v === "number" && !INPUTS[k as InputKey]?.options));
+        const bad = guard.check(numeric);
+        if (bad) return bad;
+        const res = runFormula(id, datos as Values);
+        if (res.missing) return { error: `Faltan datos para ${def.label}: ${res.missing.map((k) => INPUTS[k].label).join(", ")}. Pídelos.` };
+        if (!res.result) return { error: res.error ?? "No se pudo calcular." };
+        return card(registryCard(def, res.result, datos as Values));
+      },
+    }),
+
+    evaluacion_completa: tool({
+      description: "Corre TODAS las fórmulas del registro que se pueden calcular con el expediente del paciente (última medición, perfil, peso habitual, laboratorios) y devuelve los resultados con su interpretación. Úsala para 'evalúa a X', para sugerir mejoras al plan o antes de proponer un plan.",
+      inputSchema: z.object({ paciente: z.string().min(2).max(80), actividad: z.enum(["sedentaria", "poco", "activa", "muy"]).optional().describe("Nivel de actividad para el GET del IOM") }),
+      execute: async ({ paciente, actividad }) => {
+        const found = await resolvePatient(paciente);
+        if ("error" in found) return found;
+        const [{ data: p }, { data: an }, { data: lab }] = await Promise.all([
+          supabase.from("patients").select("sex, birth_date, lifestyle").eq("id", found.id).maybeSingle(),
+          supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia").eq("patient_id", found.id).order("measured_at", { ascending: false }).limit(12),
+          supabase.from("lab_results").select("values").eq("patient_id", found.id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
+        ]);
+        if (!p) return { error: "No encontré al paciente." };
+        if (!an?.length) return { error: "El paciente no tiene mediciones: pide peso y talla o usa guardar_medicion." };
+        const history = an.filter((x) => x.weight_kg).map((x) => ({ date: x.measured_at as string, kg: Number(x.weight_kg) }));
+        const { values } = patientValues(p as never, an[0] as never, history, (lab?.values as Record<string, number>) ?? null);
+        if (actividad) values.actividad_iom = actividad;
+        const results = evaluateAll(values);
+        return card({
+          titulo: `Evaluación completa · ${found.id === current?.id ? "paciente en consulta" : await patientName(found.id)}`,
+          datos: [`Medición del ${an[0].measured_at}`, `${results.length} fórmulas calculadas`],
+          resultados: results.map(({ def, result }) => ({ etiqueta: def.label, valor: result.display ?? `${result.value} ${result.unit}`.trim(), nota: result.interpretation, estado: result.tone })),
+          avisos: ["Interpretaciones orientativas: Frisancho aplica de 18 a 59.9 años."],
         });
       },
     }),
@@ -538,5 +593,16 @@ export function proTools(supabase: SupabaseClient, onCard: (c: CalcResult) => vo
         }),
       }),
     } : {}),
+  };
+}
+
+/** Tarjeta del chat para una fórmula del registro. */
+function registryCard(def: FormulaDef, r: FormulaResult, datos: Values): CalcResult {
+  return {
+    titulo: def.label,
+    datos: Object.entries(datos).map(([k, v]) => `${INPUTS[k as InputKey]?.label ?? k}: ${INPUTS[k as InputKey]?.options?.find((o) => o.value === String(v))?.label ?? v}${INPUTS[k as InputKey]?.unit && !INPUTS[k as InputKey]?.options ? ` ${INPUTS[k as InputKey]!.unit}` : ""}`),
+    formula: [r.formula, def.source],
+    resultados: [{ etiqueta: def.label, valor: r.display ?? `${r.value} ${r.unit}`.trim(), nota: r.interpretation, estado: r.tone }, ...(r.extra ?? []).map((e) => ({ etiqueta: e.label, valor: e.value }))],
+    avisos: r.notes,
   };
 }

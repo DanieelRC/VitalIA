@@ -9,9 +9,10 @@ import {
 } from "@/lib/nutrition";
 import { Formula, FormulaCard, Frac } from "@/components/formula";
 import { MacroStudio, NumField, type CustomMacroPreset } from "@/components/studio/macro-studio";
+import { FormulaExplorer } from "@/components/formula-explorer";
 
 const TABS = [
-  { key: "cuerpo", label: "Composición corporal" }, { key: "energia", label: "Energía" }, { key: "macros", label: "Macronutrientes" },
+  { key: "manual", label: "Todas las fórmulas" }, { key: "cuerpo", label: "Composición corporal" }, { key: "energia", label: "Energía" }, { key: "macros", label: "Macronutrientes" },
   { key: "ejercicio", label: "Ejercicio" }, { key: "somatotipo", label: "Somatotipo" }, { key: "embarazo", label: "Embarazo" }, { key: "deporte", label: "Deporte" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
@@ -29,7 +30,7 @@ function Num({ label, value, onChange, unit, step = 1, max, className }: { label
 }
 
 export function Calculator({ config }: { config: CalcConfig }) {
-  const [tab, setTab] = useState<Tab>("cuerpo");
+  const [tab, setTab] = useState<Tab>("manual");
   // Datos base, compartidos por todas las pestañas
   const [sex, setSex] = useState<Sex>("F");
   const [w, setW] = useState(70); const [h, setH] = useState(165); const [age, setAge] = useState(30);
@@ -328,6 +329,7 @@ export function Calculator({ config }: { config: CalcConfig }) {
         );
       })()}
 
+      {tab === "manual" && <FormulaExplorer base={{ sexo: sex, peso: w, talla: h, edad: age }} />}
       {tab === "deporte" && (() => {
         const t = athleteTargets(w, load, goal), water = waterNeeds(w);
         const bar = (label: string, r: { gkg: number[]; g: number[] }, max: number, color: string) => (
