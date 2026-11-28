@@ -1,4 +1,5 @@
 "use server";
+import { authErrorMessage } from "@/lib/auth-errors";
 import { headers } from "next/headers";
 import { passwordSchema } from "@/lib/password";
 import { redirect } from "next/navigation";
@@ -30,7 +31,7 @@ export async function signIn(_: FormState, fd: FormData): Promise<FormState> {
       await sendConfirmation(parsed.data.email);
       return { error: "Aún no confirmas tu correo. Te enviamos un nuevo enlace de confirmación." };
     }
-    return { error: "Credenciales incorrectas." };
+    return { error: authErrorMessage(error, "login") };
   }
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") redirect("/login/verificar");
@@ -118,7 +119,7 @@ export async function setPassword(_: FormState, fd: FormData): Promise<FormState
   }
 
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: "No se pudo guardar la contraseña. Usa al menos 8 caracteres con letras y números, y que no sea igual a la anterior; o pide un enlace nuevo." };
+  if (error) return { error: authErrorMessage(error, "password") };
   // Marca de activación real (app_metadata solo la escribe el servidor): abrir el enlace no basta, hay que crear la contraseña
   await createAdminClient().auth.admin.updateUserById(user.id, { app_metadata: { ...user.app_metadata, password_set: true } });
   redirect("/");
