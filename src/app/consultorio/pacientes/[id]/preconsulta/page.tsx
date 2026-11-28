@@ -26,7 +26,7 @@ export default async function PreConsult({ params }: { params: Promise<{ id: str
     supabase.from("anthropometry").select("measured_at, weight_kg").eq("patient_id", id).order("measured_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("recalls_24h").select("recall_date, totals, captured_by").eq("patient_id", id).gte("recall_date", sinceDay).order("recall_date", { ascending: false }),
     supabase.from("meal_plans").select("id, name, kcal_target").eq("patient_id", id).eq("status", "activo").maybeSingle(),
-    supabase.from("daily_logs").select("day, water_glasses, satiety, digestion, energy").eq("patient_id", id).gte("day", sinceDay),
+    supabase.from("daily_logs").select("day, water_glasses, satiety, digestion, energy, bristol").eq("patient_id", id).gte("day", sinceDay),
     supabase.from("meal_photos").select("id, comment").eq("patient_id", id).gte("eaten_at", since),
     p.user_id
       ? supabase.from("ai_messages").select("content, blocked_reason, created_at").eq("user_id", p.user_id).eq("role", "user").gte("created_at", since).order("created_at", { ascending: false }).limit(12)
@@ -94,6 +94,12 @@ export default async function PreConsult({ params }: { params: Promise<{ id: str
               <dt className="text-muted">Energía</dt><dd className="tabular font-semibold">{fmtNum(avg(d.map((x) => x.energy)))} / 5</dd>
               <dt className="text-muted">Saciedad</dt><dd className="tabular font-semibold">{fmtNum(avg(d.map((x) => x.satiety)))} / 5</dd>
               <dt className="text-muted">Digestión</dt><dd className="tabular font-semibold">{fmtNum(avg(d.map((x) => x.digestion)))} / 5</dd>
+              {(() => {
+                const b = d.map((x) => x.bristol).filter((x): x is number => x != null);
+                if (!b.length) return null;
+                const hard = b.filter((x) => x <= 2).length, loose = b.filter((x) => x >= 6).length;
+                return <><dt className="text-muted">Bristol</dt><dd className="font-semibold"><span className="tabular">{fmtNum(avg(b))}</span> <span className="text-xs font-normal text-muted">({b.length} registros{hard ? ` · ${hard} con estreñimiento` : ""}{loose ? ` · ${loose} con diarrea` : ""})</span></dd></>;
+              })()}
             </dl>
           ) : <p className="text-sm text-muted">Sin registros de agua ni síntomas.</p>}
         </Card>

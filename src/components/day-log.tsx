@@ -3,8 +3,9 @@ import { useOptimistic, useState, useTransition } from "react";
 import { GlassWater, Minus, Plus } from "lucide-react";
 import { saveDay } from "@/lib/actions/day";
 import { cn } from "./ui";
+import { BRISTOL } from "@/lib/bristol";
 
-type Day = { water_glasses: number; satiety: number | null; digestion: number | null; energy: number | null };
+type Day = { water_glasses: number; satiety: number | null; digestion: number | null; energy: number | null; bristol?: number | null };
 
 const SCALES = [
   { key: "energy" as const, label: "Energía", low: "Sin pila", high: "Con mucha" },
@@ -71,6 +72,22 @@ export function DayLog({ initial, waterMl = 2000, prescribed = false }: { initia
             </div>
           </div>
         ))}
+        <div className="grid gap-1.5">
+          <span className="text-sm font-medium">Evacuación de hoy <span className="font-normal text-muted">(escala de Bristol)</span></span>
+          <div role="radiogroup" aria-label="Escala de Bristol" className="grid grid-cols-7 gap-1 sm:flex sm:flex-wrap sm:gap-1.5">
+            {BRISTOL.map((b) => {
+              const on = optimistic.bristol === b.n;
+              return (
+                <button key={b.n} type="button" role="radio" aria-checked={on} title={b.label} aria-label={`Tipo ${b.n}: ${b.label}`} onClick={() => update({ bristol: b.n })}
+                  className={cn("flex min-h-11 min-w-0 flex-col items-center justify-center rounded-xl border px-1 text-[11px] sm:min-w-11 sm:px-2 leading-tight transition-[background-color,color,border-color,transform] duration-200 active:scale-95",
+                    on ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:border-primary/50 hover:bg-primary-soft")}>
+                  <b className="text-sm">{b.n}</b><span className="hidden sm:block">{b.short}</span>
+                </button>
+              );
+            })}
+          </div>
+          {optimistic.bristol ? <p className="text-xs text-muted">Tipo {optimistic.bristol}: {BRISTOL[optimistic.bristol - 1].label.toLowerCase()}.</p> : null}
+        </div>
         {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       </div>
     </section>

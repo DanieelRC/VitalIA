@@ -44,6 +44,7 @@ export function patientValues(p: Patient, latest: Anthro | null, history: Weight
   }
   if (labs) {
     if (Number.isFinite(labs.albumina)) set("albumina", labs.albumina, "laboratorios");
+    if (Number.isFinite(labs.creatinina)) set("creatinina", labs.creatinina, "laboratorios");
   }
   return { values, source };
 }

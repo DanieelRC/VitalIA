@@ -17,7 +17,7 @@ export type InputKey =
   | "sexo" | "edad" | "peso" | "talla" | "cintura" | "cadera" | "pb" | "pt" | "pse" | "pbi" | "psi" | "pspe" | "pantorrilla" | "muslo" | "muneca" | "codo"
   | "peso_teorico" | "peso_habitual" | "peso_anterior" | "periodo" | "complexion" | "amputacion" | "edema" | "largo_pierna" | "hemienvergadura" | "rodilla_maleolo"
   | "enfermedad_aguda" | "albumina" | "prealbumina" | "linfocitos" | "transferrina" | "ccth" | "pcr" | "agpa" | "reactividad" | "creatinina_orina" | "creatinina_esperada"
-  | "actividad_iom" | "obesidad" | "ventilador" | "traumatismo" | "quemadura" | "grasa_pct" | "amb_valor";
+  | "actividad_iom" | "obesidad" | "creatinina" | "raza_afro" | "ventilador" | "traumatismo" | "quemadura" | "grasa_pct" | "amb_valor";
 
 type Opt = { value: string; label: string };
 export type InputDef = { label: string; unit?: string; min?: number; max?: number; step?: number; options?: Opt[] };
@@ -66,6 +66,8 @@ export const INPUTS: Record<InputKey, InputDef> = {
   traumatismo: { label: "Traumatismo", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
   quemadura: { label: "Quemadura", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
   grasa_pct: { label: "Grasa corporal", unit: "%", min: 2, max: 70, step: 0.1 },
+  creatinina: { label: "Creatinina sérica", unit: "mg/dL", min: 0.1, max: 20, step: 0.01 },
+  raza_afro: { label: "Ascendencia afroamericana", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
   amb_valor: { label: "Área muscular del brazo", unit: "cm²", min: 5, max: 150, step: 0.1 },
 };
 
@@ -99,6 +101,30 @@ export function bmiClass(bmi: number): { label: string; tone: Tone } {
   if (bmi < 35) return { label: "Obesidad grado I", tone: "alto" };
   if (bmi < 40) return { label: "Obesidad grado II", tone: "alto" };
   return { label: "Obesidad grado III", tone: "alto" };
+}
+
+/** IMC en el adulto mayor: Sociedad Española de Nutrición Parenteral y Enteral y Sociedad Española de Geriatría y Gerontología, 2007 */
+export function bmiClassOlder(bmi: number): { label: string; tone: Tone } {
+  if (bmi < 16) return { label: "Desnutrición severa", tone: "bajo" };
+  if (bmi < 17) return { label: "Desnutrición moderada", tone: "bajo" };
+  if (bmi < 18.5) return { label: "Desnutrición leve", tone: "bajo" };
+  if (bmi < 22) return { label: "Peso insuficiente", tone: "limite" };
+  if (bmi < 27) return { label: "Peso normal", tone: "normal" };
+  if (bmi < 30) return { label: "Sobrepeso", tone: "limite" };
+  if (bmi < 35) return { label: "Obesidad grado I", tone: "alto" };
+  if (bmi < 40) return { label: "Obesidad grado II", tone: "alto" };
+  if (bmi < 50) return { label: "Obesidad grado III", tone: "alto" };
+  return { label: "Obesidad grado IV (extrema)", tone: "alto" };
+}
+
+/** Etapa de enfermedad renal crónica por tasa de filtración glomerular (KDIGO 2012) */
+export function ckdStage(gfr: number): { label: string; tone: Tone } {
+  if (gfr >= 90) return { label: "G1: normal o alta", tone: "normal" };
+  if (gfr >= 60) return { label: "G2: ligeramente disminuida", tone: "normal" };
+  if (gfr >= 45) return { label: "G3a: ligera a moderadamente disminuida", tone: "limite" };
+  if (gfr >= 30) return { label: "G3b: moderada a gravemente disminuida", tone: "alto" };
+  if (gfr >= 15) return { label: "G4: gravemente disminuida", tone: "alto" };
+  return { label: "G5: falla renal", tone: "alto" };
 }
 
 /** % de grasa corporal: American College of Sports Medicine (2005) */
@@ -145,11 +171,11 @@ export const FORMULAS: FormulaDef[] = [
   {
     id: "imc", category: "peso", label: "Índice de masa corporal (IMC)", source: "Quetelet; clasificación OMS 2006 y NOM-008-SSA3-2010", inputs: ["peso", "talla"],
     compute: (v) => {
-      const bmi = v.n("peso") / (v.n("talla") / 100) ** 2, c = bmiClass(bmi);
-      const short = v.has("sexo") && v.n("talla") < (M(v) ? 160 : 150);
+      const bmi = v.n("peso") / (v.n("talla") / 100) ** 2, old = v.has("edad") && v.n("edad") >= 60, c = old ? bmiClassOlder(bmi) : bmiClass(bmi);
+      const short = !old && v.has("sexo") && v.n("talla") < (M(v) ? 160 : 150);
       return {
         value: r(bmi), unit: "kg/m²", interpretation: c.label, tone: c.tone, formula: `${f(v.n("peso"))} ÷ ${f(v.n("talla") / 100, 2)}²`,
-        notes: short ? ["Estatura baja (NOM-008): sobrepeso desde 23 y obesidad desde 25 kg/m²."] : undefined,
+        notes: old ? ["Adulto mayor: clasificación SENPE/SEGG 2007."] : short ? ["Estatura baja (NOM-008): sobrepeso desde 23 y obesidad desde 25 kg/m²."] : undefined,
       };
     },
   },
@@ -170,6 +196,20 @@ export const FORMULAS: FormulaDef[] = [
       const inches = v.n("talla") / 2.54, fcc = v.has("complexion") ? v.n("complexion") : 1;
       const lb = M(v) ? 106 + 6 * (inches - 60) : 100 + 5 * (inches - 60);
       return { value: r(lb * 0.45359 * fcc), unit: "kg", formula: `(${M(v) ? "106 + 6" : "100 + 5"} × (${f(inches)} pulg − 60)) × 0.45359 × ${fcc}` };
+    },
+  },
+  {
+    id: "peso_teorico_robinson", category: "peso", label: "Peso teórico por talla y sexo", source: "Robinson, 1983", inputs: ["sexo", "talla"],
+    compute: (v) => {
+      const inches = v.n("talla") / 2.54, [a, b] = M(v) ? [51.65, 1.85] : [48.67, 1.65];
+      return { value: r(a + b * (inches - 60)), unit: "kg", formula: `${a} + ${b} × (${f(v.n("talla"))} ÷ 2.54 − 60)` };
+    },
+  },
+  {
+    id: "peso_teorico_hamwi_aspen", category: "peso", label: "Peso teórico Hamwi (versión métrica, ASPEN)", source: "Guías ASPEN", inputs: ["sexo", "talla"],
+    compute: (v) => {
+      const [a, b] = M(v) ? [48, 1.1] : [45, 0.9];
+      return { value: r(a + (v.n("talla") - 150) * b), unit: "kg", formula: `${a} + (${f(v.n("talla"))} − 150) × ${b}` };
     },
   },
   {
@@ -315,6 +355,13 @@ export const FORMULAS: FormulaDef[] = [
         formula: `DC = ${c} − ${m} × log₁₀(${f(sum)}) = ${f(dc, 4)}; %G = (4.95 ÷ DC − 4.50) × 100`,
         extra: [{ label: "Suma de 4 pliegues", value: `${f(sum)} mm` }, ...(v.has("peso") ? [{ label: "Masa libre de grasa", value: `${f(v.n("peso") * (1 - g / 100))} kg` }] : [])],
       };
+    },
+  },
+  {
+    id: "composicion_2c", category: "composicion", label: "Grasa y masa libre de grasa (modelo de dos compartimentos)", source: "Behnke: peso = MG + MLG", inputs: ["peso", "grasa_pct"], optional: ["sexo"],
+    compute: (v) => {
+      const mg = (v.n("peso") * v.n("grasa_pct")) / 100, c = v.has("sexo") ? fatAcsm(v.n("grasa_pct"), v.sex) : null;
+      return { value: r(mg), unit: "kg de grasa", interpretation: c?.label, tone: c?.tone, formula: `${f(v.n("peso"))} × ${f(v.n("grasa_pct"))} ÷ 100`, extra: [{ label: "Masa libre de grasa", value: `${f(v.n("peso") - mg)} kg` }] };
     },
   },
   {
@@ -480,6 +527,25 @@ export const FORMULAS: FormulaDef[] = [
   {
     id: "transferrina_ccth", category: "bioquimicos", label: "Transferrina estimada a partir de CCTH", source: "Blackburn; Grant; Stromberg", inputs: ["ccth"],
     compute: (v) => ({ value: r(0.8 * v.n("ccth") - 43, 0), unit: "mg/dL", formula: `0.8 × ${v.n("ccth")} − 43 (Blackburn)`, extra: ironTransferrin(v.n("ccth")) }),
+  },
+  {
+    id: "tfg_ckd_epi", category: "bioquimicos", label: "Filtración glomerular (CKD-EPI creatinina)", source: "Levey y colaboradores, 2009; etapas KDIGO 2012", inputs: ["sexo", "edad", "creatinina"], optional: ["raza_afro"], ages: [18, 120],
+    compute: (v) => {
+      const scr = v.n("creatinina"), k = M(v) ? 0.9 : 0.7, a = M(v) ? -0.411 : -0.329, afro = v.has("raza_afro") && v.n("raza_afro") === 1;
+      const gfr = 141 * Math.min(scr / k, 1) ** a * Math.max(scr / k, 1) ** -1.209 * 0.993 ** v.n("edad") * (M(v) ? 1 : 1.018) * (afro ? 1.159 : 1), c = ckdStage(gfr);
+      return {
+        value: r(gfr), unit: "mL/min/1.73 m²", interpretation: c.label, tone: c.tone,
+        formula: `141 × mín(${scr}/${k}, 1)^${a} × máx(${scr}/${k}, 1)^−1.209 × 0.993^${v.n("edad")}${M(v) ? "" : " × 1.018"}${afro ? " × 1.159" : ""}`,
+        notes: v.n("edad") >= 70 ? ["En mayores de 70 años compara con BIS-1."] : undefined,
+      };
+    },
+  },
+  {
+    id: "tfg_bis1", category: "bioquimicos", label: "Filtración glomerular en adulto mayor (BIS-1)", source: "Schaeffner y colaboradores, 2012 (Berlin Initiative Study)", inputs: ["sexo", "edad", "creatinina"], ages: [70, 120],
+    compute: (v) => {
+      const gfr = 3736 * v.n("creatinina") ** -0.87 * v.n("edad") ** -0.95 * (M(v) ? 1 : 0.82), c = ckdStage(gfr);
+      return { value: r(gfr), unit: "mL/min/1.73 m²", interpretation: c.label, tone: c.tone, formula: `3736 × ${v.n("creatinina")}^−0.87 × ${v.n("edad")}^−0.95${M(v) ? "" : " × 0.82"}` };
+    },
   },
   {
     id: "creatinina_talla", category: "bioquimicos", label: "Índice creatinina-talla", source: "Blackburn, 1977 (esperada: Mackenzie, 1987)", inputs: ["creatinina_orina", "creatinina_esperada"],

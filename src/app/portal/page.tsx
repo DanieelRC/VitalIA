@@ -24,7 +24,7 @@ export default async function PortalHome() {
     supabase.from("appointments").select("starts_at, status").eq("patient_id", pid).gte("starts_at", new Date().toISOString()).neq("status", "cancelada").order("starts_at").limit(1).maybeSingle(),
     supabase.from("progress_logs").select("weight_kg, logged_at").eq("patient_id", pid).not("weight_kg", "is", null).order("logged_at", { ascending: false }).order("created_at", { ascending: false }).limit(2),
     supabase.from("messages").select("id", { count: "exact", head: true }).eq("patient_id", pid).is("read_at", null).neq("sender_id", s.userId),
-    supabase.from("daily_logs").select("water_glasses, satiety, digestion, energy").eq("patient_id", pid).eq("day", todayLocal()).maybeSingle(),
+    supabase.from("daily_logs").select("water_glasses, satiety, digestion, energy, bristol").eq("patient_id", pid).eq("day", todayLocal()).maybeSingle(),
     supabase.from("meal_checks").select("meal, done, recipe_id").eq("patient_id", pid).eq("day", todayLocal()),
     supabase.from("my_patient").select("allergies, food_aversions").maybeSingle(),
     // Pendientes y las tareas hechas en la última semana

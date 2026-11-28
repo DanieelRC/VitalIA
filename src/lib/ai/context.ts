@@ -1,4 +1,5 @@
 import "server-only";
+import { bristolMeaning } from "@/lib/bristol";
 import { createClient } from "@/lib/supabase/server";
 import { ageFromBirthDate } from "@/lib/nutrition";
 import { CLINIC_TZ, todayLocal } from "@/lib/time";
@@ -38,7 +39,7 @@ export async function patientContext(patientId: string) {
       .in("status", ["solicitada", "confirmada"]).gt("starts_at", new Date().toISOString()).order("starts_at").limit(1).maybeSingle(),
     supabase.from("patient_tasks").select("title, details, due_date").eq("patient_id", patientId).is("done_at", null).limit(10),
     // Lo que registró hoy en su portal: para responder «¿cómo voy hoy?»
-    supabase.from("daily_logs").select("water_glasses, energy, satiety, digestion").eq("patient_id", patientId).eq("day", today).maybeSingle(),
+    supabase.from("daily_logs").select("water_glasses, energy, satiety, digestion, bristol").eq("patient_id", patientId).eq("day", today).maybeSingle(),
     supabase.from("meal_checks").select("meal, done").eq("patient_id", patientId).eq("day", today),
   ]);
 
@@ -69,6 +70,7 @@ export async function patientContext(patientId: string) {
     if (meals.length) L.push(`Comidas marcadas como hechas: ${done.length ? done.join(", ") : "ninguna aún"} (de ${meals.length})`);
     const scale = (v: number | null | undefined) => (v ? `${v}/5` : "sin registrar");
     if (d) L.push(`Cómo se siente: energía ${scale(d.energy)}, saciedad ${scale(d.satiety)}, digestión ${scale(d.digestion)}`);
+    if (d?.bristol) L.push(`Evacuación de hoy: Bristol tipo ${d.bristol} (${bristolMeaning(d.bristol)})`);
   }
 
   // Plan activo, tiempos de comida y menú

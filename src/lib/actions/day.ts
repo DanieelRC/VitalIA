@@ -10,6 +10,7 @@ const patch = z.object({
   satiety: z.number().int().min(1).max(5).optional(),
   digestion: z.number().int().min(1).max(5).optional(),
   energy: z.number().int().min(1).max(5).optional(),
+  bristol: z.number().int().min(1).max(7).optional(),
 }).refine((d) => Object.keys(d).length > 0);
 
 /** Guarda el registro de hoy del paciente (agua y cómo se siente). Un registro por día. */

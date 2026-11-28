@@ -48,7 +48,7 @@ export default async function MyProgress() {
     supabase.from("my_patient").select("target_weight_kg").maybeSingle(),
     supabase.from("meal_checks").select("day, done").eq("patient_id", s.patientId!).eq("done", true).gte("day", addDays(todayLocal(), -6)),
     supabase.from("meal_plans").select("meals, energy").eq("patient_id", s.patientId!).eq("status", "activo").maybeSingle(),
-    supabase.from("daily_logs").select("day, water_glasses, energy, satiety, digestion").eq("patient_id", s.patientId!).gte("day", addDays(todayLocal(), -6)),
+    supabase.from("daily_logs").select("day, water_glasses, energy, satiety, digestion, bristol").eq("patient_id", s.patientId!).gte("day", addDays(todayLocal(), -6)),
   ]);
   const waterGoal = Math.max(1, Math.round((Number((plan.data?.energy as { agua_ml?: number } | null)?.agua_ml) || 2000) / 250));
   const dayLog = new Map((days.data ?? []).map((d) => [d.day, d]));
@@ -127,7 +127,7 @@ export default async function MyProgress() {
                   const g = dayLog.get(d.day)?.water_glasses ?? 0;
                   return <td key={d.day} className={g >= waterGoal ? "font-semibold text-primary" : g ? "" : "text-muted"}>{g ? `${g}/${waterGoal}` : "–"}</td>;
                 })}</tr>
-                {([["energy", "Energía"], ["satiety", "Saciedad"], ["digestion", "Digestión"]] as const).map(([k, label]) => (
+                {([["energy", "Energía"], ["satiety", "Saciedad"], ["digestion", "Digestión"], ["bristol", "Bristol"]] as const).map(([k, label]) => (
                   <tr key={k}><th scope="row" className="py-1.5 text-left text-xs font-medium text-muted">{label}</th>{week.map((d) => {
                     const v = dayLog.get(d.day)?.[k];
                     return <td key={d.day} className={v ? "" : "text-muted"}>{v ?? "–"}</td>;
@@ -136,7 +136,7 @@ export default async function MyProgress() {
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-muted">Lo registras en «Mi día», en Inicio. Escalas del 1 al 5; tu nutriólogo también lo ve para tu próxima consulta.</p>
+          <p className="mt-2 text-xs text-muted">Lo registras en «Mi día», en Inicio. Escalas del 1 al 5 (Bristol del 1 al 7, lo ideal es 3 o 4); tu nutriólogo también lo ve para tu próxima consulta.</p>
         </section>
       </div>
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">

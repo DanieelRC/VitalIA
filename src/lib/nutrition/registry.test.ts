@@ -97,6 +97,27 @@ describe("registro de fórmulas: ejemplos del manual", () => {
     expect(basalEnergy("schofield_talla", { sex: "F", weightKg: 53.4, heightCm: 159, age: 45 })).toBe(1280);
   });
 
+  it("material de la asesora: Robinson, Hamwi ASPEN, Behnke, IMC del adulto mayor y función renal", () => {
+    expect(val("peso_teorico_robinson", { sexo: "F", talla: 170 }).value).toBe(60.1);
+    expect(val("peso_teorico_hamwi_aspen", { sexo: "M", talla: 175 }).value).toBe(75.5);
+    expect(val("peso_teorico_hamwi_aspen", { sexo: "F", talla: 160 }).value).toBe(54);
+    const c2 = val("composicion_2c", { peso: 70, grasa_pct: 30 });
+    expect(c2.value).toBe(21);
+    expect(c2.extra?.[0].value).toBe("49 kg");
+    expect(val("imc", { peso: 54, talla: 160, edad: 70 }).interpretation).toBe("Peso insuficiente");
+    expect(val("imc", { peso: 54, talla: 160, edad: 40 }).interpretation).toBe("Normal");
+    expect(val("imc", { peso: 130, talla: 160, edad: 70 }).interpretation).toBe("Obesidad grado IV (extrema)");
+    const ckd = val("tfg_ckd_epi", { sexo: "M", edad: 50, creatinina: 1 });
+    expect(ckd.value).toBeCloseTo(87.4, 0);
+    expect(ckd.interpretation).toContain("G2");
+    expect(val("tfg_ckd_epi", { sexo: "F", edad: 60, creatinina: 0.7 }).value).toBeCloseTo(94.1, 0);
+    expect(val("tfg_ckd_epi", { sexo: "M", edad: 50, creatinina: 1, raza_afro: "1" }).value).toBeCloseTo(101.3, 0);
+    const bis = val("tfg_bis1", { sexo: "F", edad: 80, creatinina: 1 });
+    expect(bis.value).toBeCloseTo(47.7, 0);
+    expect(bis.interpretation).toContain("G3a");
+    expect(evaluateAll({ sexo: "F", edad: 40, creatinina: 1 }).some((x) => x.def.id === "tfg_bis1")).toBe(false); // solo ≥ 70
+  });
+
   it("valida datos y evalúa todo lo aplicable", () => {
     expect(runFormula("imc", { peso: 70 }).missing).toEqual(["talla"]);
     expect(runFormula("imc", { peso: 70, talla: 1.7 }).error).toContain("fuera de rango");

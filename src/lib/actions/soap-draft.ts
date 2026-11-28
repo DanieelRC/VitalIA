@@ -66,7 +66,7 @@ export async function draftSoap(patientId: string, consultationId: string): Prom
     supabase.from("recalls_24h").select("recall_date, totals").eq("patient_id", patientId).gte("recall_date", since).order("recall_date", { ascending: false }).limit(3),
     supabase.from("lab_results").select("taken_on, values").eq("patient_id", patientId).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("meal_plans").select("kcal_target, macros").eq("patient_id", patientId).eq("status", "activo").maybeSingle(),
-    supabase.from("daily_logs").select("water_glasses, energy, satiety, digestion").eq("patient_id", patientId).gte("day", since),
+    supabase.from("daily_logs").select("water_glasses, energy, satiety, digestion, bristol").eq("patient_id", patientId).gte("day", since),
     supabase.from("preconsult_forms").select("answers, created_at").eq("patient_id", patientId).gte("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
 
@@ -85,7 +85,7 @@ export async function draftSoap(patientId: string, consultationId: string): Prom
   if (plan.data) L.push(`Plan activo: ${plan.data.kcal_target} kcal; P ${Math.round((plan.data.macros as { protein_g: number }).protein_g)} g, L ${Math.round((plan.data.macros as { fat_g: number }).fat_g)} g, HC ${Math.round((plan.data.macros as { carbs_g: number }).carbs_g)} g.`);
   for (const r of recalls.data ?? []) { const t = (r.totals ?? {}) as Record<string, number>; if (t.kcal) L.push(`R24h ${r.recall_date}: ${Math.round(t.kcal)} kcal, P ${Math.round(t.protein_g ?? 0)} g, L ${Math.round(t.fat_g ?? 0)} g, HC ${Math.round(t.carbs_g ?? 0)} g.`); }
   if (labs.data) L.push(`Laboratorios ${labs.data.taken_on}: ${Object.entries(labs.data.values as Record<string, number>).map(([k, v]) => `${LAB_BY_KEY[k]?.label ?? k} ${v} ${LAB_BY_KEY[k]?.unit ?? ""}`).join(", ")}.`);
-  if (daily.data?.length) { const a = (k: "water_glasses" | "energy" | "satiety" | "digestion") => { const v = daily.data!.map((x) => x[k]).filter((x): x is number => x != null); return v.length ? (v.reduce((x, y) => x + y, 0) / v.length).toFixed(1) : "—"; }; L.push(`Promedios diarios: agua ${a("water_glasses")} vasos, energía ${a("energy")}/5, saciedad ${a("satiety")}/5, digestión ${a("digestion")}/5.`); }
+  if (daily.data?.length) { const a = (k: "water_glasses" | "energy" | "satiety" | "digestion" | "bristol") => { const v = daily.data!.map((x) => x[k]).filter((x): x is number => x != null); return v.length ? (v.reduce((x, y) => x + y, 0) / v.length).toFixed(1) : "—"; }; L.push(`Promedios diarios: agua ${a("water_glasses")} vasos, energía ${a("energy")}/5, saciedad ${a("satiety")}/5, digestión ${a("digestion")}/5, Bristol promedio ${a("bristol")}.`); }
 
   const prompt = `<datos>\n${L.join("\n").slice(0, 12000)}\n</datos>\n\nRedacta el borrador de la nota SOAP.`;
   const model = process.env.XAI_MODEL_PRO ?? "grok-4.20-0309-non-reasoning";
