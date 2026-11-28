@@ -20,7 +20,7 @@ export default async function PortalHome() {
   const supabase = await createClient();
   const pid = s.patientId!;
   const [plan, appt, last, unread, dayLog, checks, me, tasks] = await Promise.all([
-    supabase.from("meal_plans").select("name, kcal_target, meals, menu").eq("patient_id", pid).eq("status", "activo").maybeSingle(),
+    supabase.from("meal_plans").select("name, kcal_target, meals, menu, energy").eq("patient_id", pid).eq("status", "activo").maybeSingle(),
     supabase.from("appointments").select("starts_at, status").eq("patient_id", pid).gte("starts_at", new Date().toISOString()).neq("status", "cancelada").order("starts_at").limit(1).maybeSingle(),
     supabase.from("progress_logs").select("weight_kg, logged_at").eq("patient_id", pid).not("weight_kg", "is", null).order("logged_at", { ascending: false }).order("created_at", { ascending: false }).limit(2),
     supabase.from("messages").select("id", { count: "exact", head: true }).eq("patient_id", pid).is("read_at", null).neq("sender_id", s.userId),
@@ -39,7 +39,9 @@ export default async function PortalHome() {
   const today = new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, weekday: "long", day: "numeric", month: "long" }).format(now);
   const dow = WEEKDAY[new Intl.DateTimeFormat("en-US", { timeZone: CLINIC_TZ, weekday: "short" }).format(now)];
 
-  const p = plan.data as Pick<MealPlan, "name" | "kcal_target" | "meals" | "menu"> | null;
+  const p = plan.data as Pick<MealPlan, "name" | "kcal_target" | "meals" | "menu" | "energy"> | null;
+  // Meta de agua que prescribió el nutriólogo en el plan (ml/día); sin plan, 2 L de referencia
+  const waterMl = Number((p?.energy as { agua_ml?: number } | undefined)?.agua_ml) || 2000;
   const todayMenu = (p?.menu ?? []).filter((m) => m.day === dow);
   // Recetas disponibles: sirven para el platillo de hoy y para ofrecer cambios parecidos
   type R = { id: string; name: string; meal_time: string; kcal: number | null; equivalents: Record<string, number>; image_path: string | null; ingredients: { name: string }[] | null };
@@ -98,7 +100,7 @@ export default async function PortalHome() {
 
       {(tasks.data?.length ?? 0) > 0 && <PortalTasks tasks={tasks.data as PortalTask[]} />}
 
-      <DayLog initial={dayLog.data ?? { water_glasses: 0, satiety: null, digestion: null, energy: null }} />
+      <DayLog waterMl={waterMl} prescribed={!!(p?.energy as { agua_ml?: number } | undefined)?.agua_ml} initial={dayLog.data ?? { water_glasses: 0, satiety: null, digestion: null, energy: null }} />
       <QuickWeight last={w[0]?.weight_kg ? Number(w[0].weight_kg) : null} />
 
       <section aria-label="Seguimiento" className="grid gap-3 sm:grid-cols-3">

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/form";
 import { scaleTemplate } from "@/lib/nutrition/templates";
 import { createClient, requireRole } from "@/lib/supabase/server";
+import { notifyPatient } from "@/lib/notify-patient";
 import { checkMenu, parseAversions, type RecipeLike } from "@/lib/aversions";
 
 const planSchema = z.object({
@@ -66,6 +67,9 @@ export async function savePlan(patientId: string, planId: string | null, payload
       if (notes.length) warning = `Guardado con avisos: ${notes.join("; ")}.`;
     }
   }
+  // ¿Se publica ahora? (nuevo activo, o pasa de borrador/archivado a activo): se avisa al paciente
+  const wasActive = planId ? (await supabase.from("meal_plans").select("status").eq("id", planId).maybeSingle()).data?.status === "activo" : false;
+  const publishing = parsed.data.status === "activo" && !wasActive;
   if (parsed.data.status === "activo") {
     let q = supabase.from("meal_plans").update({ status: "archivado" }).eq("patient_id", patientId).eq("status", "activo");
     if (planId) q = q.neq("id", planId);
@@ -76,6 +80,7 @@ export async function savePlan(patientId: string, planId: string | null, payload
     ? await supabase.from("meal_plans").update(row).eq("id", planId).select("id").single()
     : await supabase.from("meal_plans").insert(row).select("id").single();
   if (res.error) return { error: res.error.message };
+  if (publishing) notifyPatient(patientId, { title: "Tu plan está listo", body: "Tu nutriólogo publicó tu nuevo plan de alimentación.", url: "/portal/mi-plan", tag: "plan" });
   revalidatePath(`/consultorio/pacientes/${patientId}/plan`);
   return { ok: true, id: res.data.id as string, warning };
 }

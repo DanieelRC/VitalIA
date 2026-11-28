@@ -11,10 +11,13 @@ const SCALES = [
   { key: "satiety" as const, label: "Saciedad", low: "Con hambre", high: "Sin hambre" },
   { key: "digestion" as const, label: "Digestión", low: "Pesada", high: "Ligera" },
 ];
-const GOAL = 8;
+/** Un vaso = 250 ml */
+const GLASS_ML = 250;
+const liters = (ml: number) => (ml / 1000).toLocaleString("es-MX", { maximumFractionDigits: 2 });
 
 /** "Mi día": vasos de agua y cómo te sientes. Se guarda al tocar. */
-export function DayLog({ initial }: { initial: Day }) {
+export function DayLog({ initial, waterMl = 2000, prescribed = false }: { initial: Day; waterMl?: number; prescribed?: boolean }) {
+  const GOAL = Math.max(1, Math.round(waterMl / GLASS_ML));
   const [day, setDay] = useState(initial);
   const [optimistic, setOptimistic] = useOptimistic(day, (cur: Day, p: Partial<Day>) => ({ ...cur, ...p }));
   const [, start] = useTransition();
@@ -32,17 +35,18 @@ export function DayLog({ initial }: { initial: Day }) {
     <section aria-label="Mi día" className="grid gap-5 rounded-2xl border border-border bg-surface p-5 shadow-soft md:grid-cols-[auto_1fr] md:gap-8">
       <div>
         <h2 className="font-display text-lg font-bold">Mi día</h2>
-        <p className="mt-0.5 text-sm text-muted">Agua de hoy</p>
+        <p className="mt-0.5 text-sm text-muted">Agua de hoy · meta {liters(waterMl)} L{prescribed ? " de tu plan" : ""}</p>
         <div className="mt-3 flex items-center gap-3">
           <button type="button" onClick={() => update({ water_glasses: Math.max(0, w - 1) })} disabled={w === 0} aria-label="Quitar un vaso"
             className="grid size-10 place-items-center rounded-full border border-border transition-[background-color,transform] active:scale-90 hover:bg-surface-2 disabled:opacity-40"><Minus className="size-4" /></button>
           <p className="min-w-20 text-center" aria-live="polite">
-            <span className="font-display text-4xl font-extrabold tabular">{w}</span><span className="text-sm text-muted"> / {GOAL}</span>
+            <span className="font-display text-4xl font-extrabold tabular">{w}</span><span className="text-sm text-muted"> / {GOAL} vasos</span>
+            <span className="block text-xs text-muted tabular">{liters(w * GLASS_ML)} de {liters(waterMl)} L</span>
           </p>
           <button type="button" onClick={() => update({ water_glasses: Math.min(30, w + 1) })} aria-label="Agregar un vaso"
             className="grid size-10 place-items-center rounded-full bg-[var(--g-leche)] text-white shadow-soft transition-[filter,transform] active:scale-90 hover:brightness-110"><Plus className="size-4" /></button>
         </div>
-        <div className="mt-3 flex gap-1" aria-hidden>
+        <div className="mt-3 flex max-w-72 flex-wrap gap-1" aria-hidden>
           {Array.from({ length: GOAL }, (_, i) => (
             <GlassWater key={i} className={cn("size-5 transition-[color,transform] duration-300 ease-out-expo", i < w ? "scale-110 text-[var(--g-leche)]" : "text-border")} />
           ))}

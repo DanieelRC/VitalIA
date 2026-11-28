@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient, requireRole } from "@/lib/supabase/server";
+import { notifyPatient } from "@/lib/notify-patient";
 import type { FormState } from "@/components/form";
 
 const p = (id: string) => `/consultorio/pacientes/${id}/indicaciones`;
@@ -46,6 +47,7 @@ export async function addTask(patientId: string, _: FormState, fd: FormData): Pr
   const supabase = await createClient();
   const { error } = await supabase.from("patient_tasks").insert({ ...d.data, patient_id: patientId });
   if (error) return { error: error.message };
+  notifyPatient(patientId, { title: "Tienes una tarea nueva", body: "Tu nutriólogo te dejó una tarea en tu portal.", url: "/portal", tag: "tareas" });
   revalidatePath(p(patientId));
   return { ok: "Tarea agregada. El paciente la ve en su portal." };
 }

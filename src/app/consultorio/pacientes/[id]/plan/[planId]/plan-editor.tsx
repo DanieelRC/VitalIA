@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Alert, Button, Card, Field, Input, Select, Textarea, cn } from "@/components/ui";
 import {
   activityFactors, adequacy, basalEnergy, describeMacros, energyFormulas, evaluateFormula, mealDistributionPresets, pctOf, rescaleForKcal,
-  sumCounts, totalEnergy, totalsFromEquivalents, type EnergyFormula, type Group, type Lock, type MacroState,
+  sumCounts, totalEnergy, totalsFromEquivalents, waterNeeds, type EnergyFormula, type Group, type Lock, type MacroState,
 } from "@/lib/nutrition";
 import type { MealPlan } from "@/lib/data";
 import { plateSegments } from "@/lib/groups";
@@ -49,6 +49,8 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   const [eta, setEta] = useState(Number(e.eta_pct ?? 10));
   const [adjust, setAdjust] = useState(String(e.adjustment ?? 0));
   const [manualKcal, setManualKcal] = useState(e.manual ? String(initial?.kcal_target) : "");
+  // Agua prescrita (ml/día). Vacío = sugerencia de 35 ml/kg; el paciente la ve como su meta diaria.
+  const [water, setWater] = useState(e.agua_ml ? String(e.agua_ml) : "");
 
   const input = { weightKg: n(weight), heightCm: n(height), age: n(age), sex: person.sex, leanKg: n(lean) || undefined };
   const allGeb = [
@@ -64,6 +66,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   const toGet = (g: number) => totalEnergy({ geb: g, activity, stress, etaPct: eta, adjustment: n(adjust) });
   const get = Number.isFinite(geb) ? toGet(geb) : 0;
   const kcal = manualKcal ? n(manualKcal) : get;
+  const waterMl = Math.round(Math.min(8000, Math.max(500, n(water) || waterNeeds(n(weight))[1] || 2000)));
   const maxGeb = Math.max(...allGeb.map((f) => (Number.isFinite(f.v) ? f.v : 0)), 1);
   const actOptions = [...activityFactors, ...config.factors.filter((f) => f.kind === "actividad").map((f) => ({ value: Number(f.value), label: `${f.label} (${Number(f.value)})` }))];
   const stressOptions = [...STRESS, ...config.factors.filter((f) => f.kind === "estres").map((f) => ({ value: Number(f.value), label: `${f.label} (${Number(f.value)})` }))];
@@ -135,7 +138,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
     start(async () => {
       const res = await savePlan(patientId, planId, {
         name, status, start_date: startDate || null, end_date: endDate || null,
-        energy: { formula, formula_label: chosen.label, weight: n(weight), height: n(height), age: n(age), lean: n(lean), activity, stress, eta_pct: eta, adjustment: n(adjust), geb: Number.isFinite(geb) ? geb : 0, get, manual: manualKcal ? 1 : 0 },
+        energy: { formula, formula_label: chosen.label, weight: n(weight), height: n(height), age: n(age), lean: n(lean), activity, stress, eta_pct: eta, adjustment: n(adjust), geb: Number.isFinite(geb) ? geb : 0, get, manual: manualKcal ? 1 : 0, agua_ml: waterMl },
         kcal_target: Math.round(kcal),
         macros: { mode: "porcentaje", protein_pct: ms.pct.protein, fat_pct: ms.pct.fat, carbs_pct: ms.pct.carbs, protein_gkg: md.rows[0].gkg, fat_gkg: md.rows[1].gkg, ...macros, locks: ms.locks },
         meals: meals.map((m) => ({ ...m, equivalents: Object.fromEntries(Object.entries(m.equivalents).filter(([, v]) => v > 0)) })),
@@ -303,6 +306,9 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
             <Select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
               <option value="borrador">Borrador</option><option value="activo">Activo</option><option value="archivado">Archivado</option>
             </Select>
+          </Field>
+          <Field label="Agua al día (ml)" hint={`Sugerido ${waterNeeds(n(weight))[0]}–${waterNeeds(n(weight))[1]} ml (30–35 ml/kg). Es la meta que ve el paciente.`} className="sm:col-span-2">
+            <Input type="number" inputMode="numeric" min={500} max={8000} step={50} value={water} placeholder={String(waterNeeds(n(weight))[1])} onChange={(ev) => setWater(ev.target.value)} />
           </Field>
           <Field label="Recomendaciones para el paciente" className="sm:col-span-4">
             <Textarea value={recs} onChange={(e) => setRecs(e.target.value)} rows={4} />

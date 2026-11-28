@@ -3,7 +3,8 @@ import { z } from "zod";
 import { ActionForm, ConfirmButton, SubmitButton, type FormState } from "@/components/form";
 import { Badge, Button, Card, Empty, Field, fmtDate, Input, PageHeader, Select } from "@/components/ui";
 import { createClient, requireRole } from "@/lib/supabase/server";
-import { localToISO } from "@/lib/time";
+import { notifyPatient } from "@/lib/notify-patient";
+import { CLINIC_TZ, localToISO } from "@/lib/time";
 
 export const metadata = { title: "Agenda" };
 const DAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -13,7 +14,13 @@ async function setStatus(id: string, status: string) {
   "use server";
   await requireRole("nutriologo");
   const supabase = await createClient();
-  await supabase.from("appointments").update({ status }).eq("id", id);
+  const { data } = await supabase.from("appointments").update({ status }).eq("id", id).select("patient_id, starts_at").maybeSingle();
+  if (data && (status === "confirmada" || status === "cancelada")) {
+    const when = new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(data.starts_at));
+    notifyPatient(data.patient_id, status === "confirmada"
+      ? { title: "Cita confirmada", body: `Te esperamos el ${when}.`, url: "/portal/citas", tag: `cita-${id}` }
+      : { title: "Cita cancelada", body: `Se canceló tu cita del ${when}. Puedes agendar otra.`, url: "/portal/citas", tag: `cita-${id}` });
+  }
   revalidatePath("/consultorio/agenda");
 }
 
@@ -30,6 +37,8 @@ async function createAppointment(_: FormState, fd: FormData): Promise<FormState>
     status: "confirmada", reason: d.data.reason || null,
   });
   if (error) return { error: error.code === "23P01" ? "Ese horario se empalma con otra cita." : error.message };
+  const when = new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(start));
+  notifyPatient(d.data.patient_id, { title: "Tienes una cita nueva", body: `Te esperamos el ${when}.`, url: "/portal/citas", tag: "cita-nueva" });
   revalidatePath("/consultorio/agenda");
   return { ok: "Cita agendada." };
 }

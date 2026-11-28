@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { FormState } from "@/components/form";
 import { verifiedFileType } from "@/lib/security";
 import { createClient, requireRole } from "@/lib/supabase/server";
+import { notifyPatient } from "@/lib/notify-patient";
 
 const IMAGES = ["image/jpeg", "image/png", "image/webp", "image/heic"];
 const MAX = 10 * 1024 * 1024;
@@ -50,6 +51,7 @@ export async function commentMealPhoto(patientId: string, id: string, _: FormSta
   const { error } = await supabase.from("meal_photos")
     .update({ comment: comment.data || null, commented_at: comment.data ? new Date().toISOString() : null }).eq("id", id).eq("patient_id", patientId);
   if (error) return { error: "No se pudo guardar el comentario." };
+  if (comment.data) notifyPatient(patientId, { title: "Comentaron tu foto de comida", body: "Tu nutriólogo dejó un comentario.", url: "/portal/comidas", tag: `foto-${id}` });
   revalidatePath(`/consultorio/pacientes/${patientId}/comidas`);
   return { ok: "Comentario guardado." };
 }

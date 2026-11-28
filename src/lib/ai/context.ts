@@ -20,9 +20,10 @@ type Eval = Record<string, { value: number | string; label?: string }>;
  */
 export async function patientContext(patientId: string) {
   const supabase = await createClient();
-  const [p, plan, sups, routines, groups, progress, anthro, recalls, appt, tasks] = await Promise.all([
+  const today = todayLocal();
+  const [p, plan, sups, routines, groups, progress, anthro, recalls, appt, tasks, dayLog, checks] = await Promise.all([
     supabase.from("my_patient").select("birth_date, sex, goal, pathologies, allergies, food_aversions").single(),
-    supabase.from("meal_plans").select("name, start_date, kcal_target, macros, meals, menu, recommendations")
+    supabase.from("meal_plans").select("name, start_date, kcal_target, macros, meals, menu, recommendations, energy")
       .eq("patient_id", patientId).eq("status", "activo").maybeSingle(),
     supabase.from("patient_supplements").select("dose, schedule, notes, supplements(name)").eq("patient_id", patientId).eq("active", true),
     supabase.from("patient_routines").select("frequency, notes, activity, routines(name, type, items)").eq("patient_id", patientId).eq("active", true),
@@ -36,10 +37,12 @@ export async function patientContext(patientId: string) {
     supabase.from("appointments").select("starts_at, status").eq("patient_id", patientId)
       .in("status", ["solicitada", "confirmada"]).gt("starts_at", new Date().toISOString()).order("starts_at").limit(1).maybeSingle(),
     supabase.from("patient_tasks").select("title, details, due_date").eq("patient_id", patientId).is("done_at", null).limit(10),
+    // Lo que registró hoy en su portal: para responder «¿cómo voy hoy?»
+    supabase.from("daily_logs").select("water_glasses, energy, satiety, digestion").eq("patient_id", patientId).eq("day", today).maybeSingle(),
+    supabase.from("meal_checks").select("meal, done").eq("patient_id", patientId).eq("day", today),
   ]);
 
   const gname = Object.fromEntries((groups.data ?? []).map((g) => [g.code, g.subgroup ? `${g.name} (${g.subgroup})` : g.name]));
-  const today = todayLocal();
   const weekday = new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, weekday: "long" }).format(new Date());
   const L: string[] = [`Hoy: ${weekday} ${today}`];
 
@@ -53,6 +56,19 @@ export async function patientContext(patientId: string) {
     if (d.pathologies?.length) L.push(`Condiciones: ${d.pathologies.join(", ")}`);
     L.push(`Alergias/intolerancias: ${d.allergies?.length ? d.allergies.join(", ") : "ninguna registrada"}`);
     L.push(`Alimentos rechazados (no sugerirlos si son «evitar»; con moderación si son «reducir»): ${describeAversions(parseAversions(d.food_aversions))}`);
+  }
+
+  // Hoy: agua, cómo se siente y comidas marcadas
+  {
+    const waterMl = Number((plan.data?.energy as { agua_ml?: number } | null)?.agua_ml) || null;
+    const meals = (plan.data?.meals as Meal[] | undefined) ?? [];
+    const done = (checks.data ?? []).filter((c) => c.done).map((c) => meals[c.meal]?.name ?? `comida ${c.meal + 1}`);
+    const d = dayLog.data;
+    L.push("", "## Hoy (lo que registró en su portal)");
+    L.push(`Agua: ${d?.water_glasses ?? 0} vasos de 250 ml${waterMl ? ` de una meta de ${waterMl} ml (${Math.round(waterMl / 250)} vasos) indicada por su nutriólogo` : " (sin meta indicada en el plan)"}`);
+    if (meals.length) L.push(`Comidas marcadas como hechas: ${done.length ? done.join(", ") : "ninguna aún"} (de ${meals.length})`);
+    const scale = (v: number | null | undefined) => (v ? `${v}/5` : "sin registrar");
+    if (d) L.push(`Cómo se siente: energía ${scale(d.energy)}, saciedad ${scale(d.satiety)}, digestión ${scale(d.digestion)}`);
   }
 
   // Plan activo, tiempos de comida y menú

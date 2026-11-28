@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   const [{ data: subs }, { data: prefs }, { data: appts }] = await Promise.all([
     admin.from("push_subscriptions").select("id, patient_id, endpoint, p256dh, auth"),
     admin.from("reminder_prefs").select("patient_id, meals, water, weigh_day"),
-    admin.from("appointments").select("id, patient_id, starts_at").eq("status", "confirmada")
+    admin.from("appointments").select("id, patient_id, starts_at, status").in("status", ["confirmada", "solicitada"])
       .gte("starts_at", new Date(now.getTime() + 23 * 36e5).toISOString()).lte("starts_at", new Date(now.getTime() + 24 * 36e5).toISOString()),
   ]);
   const byPatient = new Map<string, NonNullable<typeof subs>>();
@@ -41,7 +41,11 @@ export async function GET(req: Request) {
   for (const a of appts ?? []) {
     if (!byPatient.has(a.patient_id)) continue;
     const when = new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, weekday: "long", hour: "numeric", minute: "2-digit" }).format(new Date(a.starts_at));
-    queue.push({ patientId: a.patient_id, key: `cita-${a.id}`, payload: { title: "Tu cita es mañana", body: `Te esperamos el ${when}.`, url: "/portal/citas", tag: `cita-${a.id}` } });
+    // Una solicitud sin confirmar también avisa, para que el paciente no la olvide ni llegue sin confirmación
+    const payload = a.status === "confirmada"
+      ? { title: "Tu cita es mañana", body: `Te esperamos el ${when}.`, url: "/portal/citas", tag: `cita-${a.id}` }
+      : { title: "Tu solicitud de cita es mañana", body: `Tu nutriólogo aún no la confirma (${when}). Escríbele si tienes dudas.`, url: "/portal/citas", tag: `cita-${a.id}` };
+    queue.push({ patientId: a.patient_id, key: `cita-${a.id}`, payload });
   }
 
   let sent = 0;
