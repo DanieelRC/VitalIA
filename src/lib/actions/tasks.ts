@@ -13,3 +13,14 @@ export async function setTaskDone(taskId: string, done: boolean) {
   revalidatePath("/portal");
   return { ok: true };
 }
+
+/** Marca o desmarca un hábito (tarea que se repite) en un día: hoy o hasta 2 días atrás. */
+export async function checkHabit(taskId: string, day: string, done: boolean) {
+  await requireRole("paciente");
+  if (!z.uuid().safeParse(taskId).success || !z.iso.date().safeParse(day).success) return { error: "Dato no válido." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("check_habit", { p_task: taskId, p_day: day, p_done: done });
+  if (error || !data) return { error: "No se pudo guardar. Intenta de nuevo." };
+  revalidatePath("/portal");
+  return { ok: true };
+}

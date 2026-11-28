@@ -38,6 +38,7 @@ const task = z.object({
   title: z.string().trim().min(2, "Escribe la tarea").max(200),
   details: z.string().trim().max(2000).optional().transform((v) => v || null),
   due_date: z.string().optional().transform((v) => v || null),
+  repeat: z.enum(["", "diaria", "semanal"]).optional().transform((v) => v || null),
 });
 
 export async function addTask(patientId: string, _: FormState, fd: FormData): Promise<FormState> {
@@ -47,7 +48,7 @@ export async function addTask(patientId: string, _: FormState, fd: FormData): Pr
   const supabase = await createClient();
   const { error } = await supabase.from("patient_tasks").insert({ ...d.data, patient_id: patientId });
   if (error) return { error: error.message };
-  notifyPatient(patientId, { title: "Tienes una tarea nueva", body: "Tu nutriólogo te dejó una tarea en tu portal.", url: "/portal", tag: "tareas" });
+  notifyPatient(patientId, { title: d.data.repeat ? "Tienes un hábito nuevo" : "Tienes una tarea nueva", body: d.data.repeat ? "Tu nutriólogo te propone un hábito para tu día a día." : "Tu nutriólogo te dejó una tarea en tu portal.", url: "/portal", tag: "tareas" });
   revalidatePath(p(patientId));
   return { ok: "Tarea agregada. El paciente la ve en su portal." };
 }

@@ -19,7 +19,7 @@ export default async function PortalHome() {
   const s = await requireRole("paciente");
   const supabase = await createClient();
   const pid = s.patientId!;
-  const [plan, appt, last, unread, dayLog, checks, me, tasks] = await Promise.all([
+  const [plan, appt, last, unread, dayLog, checks, me, tasks, habitChecks] = await Promise.all([
     supabase.from("meal_plans").select("name, kcal_target, meals, menu, energy").eq("patient_id", pid).eq("status", "activo").maybeSingle(),
     supabase.from("appointments").select("starts_at, status").eq("patient_id", pid).gte("starts_at", new Date().toISOString()).neq("status", "cancelada").order("starts_at").limit(1).maybeSingle(),
     supabase.from("progress_logs").select("weight_kg, logged_at").eq("patient_id", pid).not("weight_kg", "is", null).order("logged_at", { ascending: false }).order("created_at", { ascending: false }).limit(2),
@@ -28,10 +28,15 @@ export default async function PortalHome() {
     supabase.from("meal_checks").select("meal, done, recipe_id").eq("patient_id", pid).eq("day", todayLocal()),
     supabase.from("my_patient").select("allergies, food_aversions").maybeSingle(),
     // Pendientes y las tareas hechas en la última semana
-    supabase.from("patient_tasks").select("id, title, details, due_date, done_at").eq("patient_id", pid)
+    supabase.from("patient_tasks").select("id, title, details, due_date, done_at, repeat").eq("patient_id", pid)
       .or(`done_at.is.null,done_at.gte.${new Date(Date.now() - 7 * 864e5).toISOString()}`)
       .order("due_date", { nullsFirst: false }).order("created_at"),
+    // Constancia de hábitos: marcas de las últimas 7 semanas
+    supabase.from("task_checks").select("task_id, day").eq("patient_id", pid).gte("day", new Date(Date.now() - 49 * 864e5).toISOString().slice(0, 10)),
   ]);
+  const checksByTask = new Map<string, string[]>();
+  for (const c of habitChecks.data ?? []) checksByTask.set(c.task_id, [...(checksByTask.get(c.task_id) ?? []), c.day]);
+  const portalTasks = (tasks.data ?? []).map((t) => ({ ...t, checks: checksByTask.get(t.id) ?? [] })) as PortalTask[];
 
   const now = new Date();
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: CLINIC_TZ, hour: "numeric", hourCycle: "h23" }).format(now));
@@ -98,7 +103,7 @@ export default async function PortalHome() {
         </section>
       )}
 
-      {(tasks.data?.length ?? 0) > 0 && <PortalTasks tasks={tasks.data as PortalTask[]} />}
+      {portalTasks.length > 0 && <PortalTasks tasks={portalTasks} today={todayLocal()} />}
 
       <DayLog waterMl={waterMl} prescribed={!!(p?.energy as { agua_ml?: number } | undefined)?.agua_ml} initial={dayLog.data ?? { water_glasses: 0, satiety: null, digestion: null, energy: null }} />
       <QuickWeight last={w[0]?.weight_kg ? Number(w[0].weight_kg) : null} />
