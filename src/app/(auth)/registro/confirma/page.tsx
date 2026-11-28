@@ -13,7 +13,7 @@ export default async function ConfirmEmail({ searchParams }: { searchParams: Pro
         <span className="mx-auto grid size-14 place-items-center rounded-full bg-primary-soft text-primary"><MailCheck className="size-7" /></span>
         <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight">Revisa tu correo</h1>
         <p className="mt-2 text-muted">
-          Te enviamos un enlace para confirmar {correo ? <strong className="text-text">{correo.slice(0, 120)}</strong> : "tu correo"}. Ábrelo para activar tu consultorio.
+          Te enviamos un enlace para confirmar {correo ? <strong className="text-text">{correo.slice(0, 120)}</strong> : "tu correo"}. Ábrelo para activar tu cuenta.
           El enlace caduca en 1 hora.
         </p>
         <p className="mt-6 text-sm text-muted">¿No llegó? Revisa tu carpeta de spam o <Link href="/login" className="font-semibold text-primary hover:underline">inicia sesión</Link> para recibir uno nuevo.</p>
