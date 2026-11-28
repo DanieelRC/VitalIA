@@ -9,15 +9,16 @@ import { CATEGORY_LABEL, FORMULAS, INPUTS, runFormula, type Category, type Input
  * Todas las fórmulas del registro con un solo formulario: se elige la fórmula, se capturan sus datos y el resultado
  * se calcula al instante. Los datos comunes (sexo, edad, peso, talla…) se conservan al cambiar de fórmula.
  */
-export function FormulaExplorer({ base = {} }: { base?: Values }) {
+export function FormulaExplorer({ base = {}, suggested = [] }: { base?: Values; suggested?: string[] }) {
   const [query, setQuery] = useState("");
-  const [cat, setCat] = useState<Category | "todas">("todas");
-  const [id, setId] = useState(FORMULAS[0].id);
+  const mine = suggested.filter((s) => FORMULAS.some((d) => d.id === s));
+  const [cat, setCat] = useState<Category | "todas" | "mine">(mine.length ? "mine" : "todas");
+  const [id, setId] = useState(mine[0] ?? FORMULAS[0].id);
   const [values, setValues] = useState<Values>({});
   const list = useMemo(() => {
     const q = query.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-    return FORMULAS.filter((d) => (cat === "todas" || d.category === cat) && (!q || `${d.label} ${d.source}`.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").includes(q)));
-  }, [query, cat]);
+    return (cat === "mine" ? mine.map((m) => FORMULAS.find((d) => d.id === m)!) : FORMULAS).filter((d) => (cat === "todas" || cat === "mine" || d.category === cat) && (!q || `${d.label} ${d.source}`.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").includes(q)));
+  }, [query, cat, mine]);
   const def = FORMULAS.find((d) => d.id === id) ?? FORMULAS[0];
   // Sexo, peso, talla y edad vienen de los datos base de la calculadora (arriba); aquí solo se captura lo demás
   const shared = new Set(Object.keys(base));
@@ -32,7 +33,8 @@ export function FormulaExplorer({ base = {} }: { base?: Values }) {
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar fórmula o autor…" aria-label="Buscar fórmula" className="pl-9" />
         </label>
-        <Select value={cat} onChange={(e) => setCat(e.target.value as Category | "todas")} aria-label="Categoría">
+        <Select value={cat} onChange={(e) => setCat(e.target.value as Category | "todas" | "mine")} aria-label="Categoría">
+          {mine.length > 0 && <option value="mine">Mi especialidad ({mine.length})</option>}
           <option value="todas">Todas las categorías ({FORMULAS.length})</option>
           {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
         </Select>

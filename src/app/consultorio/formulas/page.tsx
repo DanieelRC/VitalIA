@@ -1,3 +1,5 @@
+import { getClinicSpecialties } from "@/lib/data";
+import { activeSpecialties, suggestedFormulaIds } from "@/lib/specialties";
 import { Card, LinkButton, PageHeader } from "@/components/ui";
 import { DEFAULT_RANGES, macroPresets, mealDistributionPresets } from "@/lib/nutrition";
 import { createClient, requireRole } from "@/lib/supabase/server";
@@ -47,10 +49,11 @@ const REF: { title: string; color: string; items: [name: string, formula: string
 export default async function Formulas() {
   await requireRole("nutriologo");
   const supabase = await createClient();
-  const [formulas, factors, presets] = await Promise.all([
+  const [formulas, factors, presets, specialties] = await Promise.all([
     supabase.from("custom_formulas").select("id, name, expression").order("name"),
     supabase.from("custom_factors").select("id, kind, label, value").order("value"),
     supabase.from("macro_presets").select("id, name, protein_pct, fat_pct, carbs_pct, note").order("name"),
+    getClinicSpecialties(),
   ]);
   const R = DEFAULT_RANGES.pct;
   return (
@@ -59,6 +62,7 @@ export default async function Formulas() {
         actions={<LinkButton href="/consultorio/personalizar" size="sm">Mis fórmulas y factores</LinkButton>} />
       <Calculator config={{
         formulas: formulas.data ?? [],
+        suggested: suggestedFormulaIds(activeSpecialties(specialties)),
         factors: (factors.data ?? []) as { id: string; kind: "actividad" | "estres"; label: string; value: number }[],
         macroPresets: (presets.data ?? []).map((p) => ({ ...p, protein_pct: Number(p.protein_pct), fat_pct: Number(p.fat_pct), carbs_pct: Number(p.carbs_pct) })),
       }} />

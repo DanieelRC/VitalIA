@@ -10,7 +10,7 @@ export type Patient = {
   medications: string | null; personal_history: string | null; family_history: string | null; gyneco_history: string | null;
   lifestyle: Record<string, string>; diet_history: string | null; active: boolean; invited_at: string | null;
   privacy_accepted_at: string | null; created_at: string; custom?: Record<string, string>; target_weight_kg?: number | null;
-  food_aversions?: unknown;
+  food_aversions?: unknown; eval_profile?: string | null;
 };
 export type CustomField = { key: string; label: string; kind: "texto" | "numero" | "si_no" | "lista"; options: string[] };
 
@@ -59,3 +59,10 @@ export const RECIPE_TAGS: Record<string, string> = {
   vegetariana: "Vegetariana", alta_proteina: "Alta en proteína",
 };
 export const MEAL_TIMES: Record<string, string> = { desayuno: "Desayuno", colacion: "Colación", comida: "Comida", cena: "Cena" };
+
+/** Especialidades del consultorio (null = sin elegir: todo visible). */
+export const getClinicSpecialties = cache(async (): Promise<string[] | null> => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("clinic_settings").select("specialties").maybeSingle();
+  return (data?.specialties as string[] | null) ?? null;
+});

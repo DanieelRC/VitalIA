@@ -20,6 +20,8 @@ export type CalcConfig = {
   formulas: { id: string; name: string; expression: string }[];
   factors: { id: string; kind: "actividad" | "estres"; label: string; value: number }[];
   macroPresets: CustomMacroPreset[];
+  /** Fórmulas del registro sugeridas por la especialidad del consultorio */
+  suggested?: string[];
 };
 const ZONE_COLORS = ["var(--g-leche)", "var(--g-verduras)", "var(--g-frutas)", "var(--g-cereales)", "var(--g-aoa)"];
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -329,7 +331,7 @@ export function Calculator({ config }: { config: CalcConfig }) {
         );
       })()}
 
-      {tab === "manual" && <FormulaExplorer base={{ sexo: sex, peso: w, talla: h, edad: age }} />}
+      {tab === "manual" && <FormulaExplorer base={{ sexo: sex, peso: w, talla: h, edad: age }} suggested={config.suggested} />}
       {tab === "deporte" && (() => {
         const t = athleteTargets(w, load, goal), water = waterNeeds(w);
         const bar = (label: string, r: { gkg: number[]; g: number[] }, max: number, color: string) => (

@@ -5,19 +5,28 @@
 // originales que cita cada fórmula.
 import type { Sex } from "./anthropometry";
 import { fatByPercentile, frisanchoPercentile, muscleByPercentile, type FrisanchoKey } from "./frisancho";
+import { SPECIALTY_FORMULAS } from "./specialty-formulas";
 
 export type Tone = "bajo" | "normal" | "limite" | "alto";
-export type Category = "peso" | "talla" | "composicion" | "brazo" | "distribucion" | "riesgo" | "bioquimicos" | "energia";
+export type Category = "peso" | "talla" | "composicion" | "brazo" | "distribucion" | "riesgo" | "bioquimicos" | "energia" | "deporte" | "materno";
 export const CATEGORY_LABEL: Record<Category, string> = {
   peso: "Peso", talla: "Talla y superficie", composicion: "Composición corporal", brazo: "Brazo y pliegues (Frisancho)",
   distribucion: "Distribución de grasa", riesgo: "Riesgo de nutrición", bioquimicos: "Indicadores bioquímicos", energia: "Energía",
+  deporte: "Deportiva (ISAK)", materno: "Pediatría y materno",
 };
 
 export type InputKey =
   | "sexo" | "edad" | "peso" | "talla" | "cintura" | "cadera" | "pb" | "pt" | "pse" | "pbi" | "psi" | "pspe" | "pantorrilla" | "muslo" | "muneca" | "codo"
   | "peso_teorico" | "peso_habitual" | "peso_anterior" | "periodo" | "complexion" | "amputacion" | "edema" | "largo_pierna" | "hemienvergadura" | "rodilla_maleolo"
   | "enfermedad_aguda" | "albumina" | "prealbumina" | "linfocitos" | "transferrina" | "ccth" | "pcr" | "agpa" | "reactividad" | "creatinina_orina" | "creatinina_esperada"
-  | "actividad_iom" | "obesidad" | "creatinina" | "raza_afro" | "ventilador" | "traumatismo" | "quemadura" | "grasa_pct" | "amb_valor";
+  | "actividad_iom" | "obesidad" | "creatinina" | "raza_afro" | "ventilador" | "traumatismo" | "quemadura" | "grasa_pct" | "amb_valor"
+  // Deportiva (ISAK)
+  | "pab" | "pmu" | "ppa" | "pb_contraido" | "antebrazo" | "torax_c" | "cefalico" | "biacromial" | "biiliocrestal" | "torax_t" | "torax_ap" | "humero" | "femur"
+  | "talla_sentado" | "peso_pre" | "peso_post" | "duracion_h" | "liquido_ingerido" | "orina" | "carga_entrenamiento"
+  // Clínica
+  | "nrs_estado" | "nrs_severidad" | "glim_perdida" | "glim_musculo" | "glim_ingesta" | "glim_inflamacion" | "dias_sin_ingesta" | "electrolitos_bajos" | "antecedentes_riesgo"
+  // Pediatría y materno
+  | "peso_pregestacional" | "semanas_gestacion" | "etapa_materna" | "get_base" | "mna_ingesta" | "mna_peso" | "mna_movilidad" | "mna_estres" | "mna_neuro";
 
 type Opt = { value: string; label: string };
 export type InputDef = { label: string; unit?: string; min?: number; max?: number; step?: number; options?: Opt[] };
@@ -69,6 +78,44 @@ export const INPUTS: Record<InputKey, InputDef> = {
   creatinina: { label: "Creatinina sérica", unit: "mg/dL", min: 0.1, max: 20, step: 0.01 },
   raza_afro: { label: "Ascendencia afroamericana", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
   amb_valor: { label: "Área muscular del brazo", unit: "cm²", min: 5, max: 150, step: 0.1 },
+  pab: { label: "Pliegue abdominal", unit: "mm", min: 1, max: 80, step: 0.5 },
+  pmu: { label: "Pliegue de muslo", unit: "mm", min: 1, max: 80, step: 0.5 },
+  ppa: { label: "Pliegue de pantorrilla", unit: "mm", min: 1, max: 80, step: 0.5 },
+  pb_contraido: { label: "Perímetro de brazo flexionado y contraído", unit: "cm", min: 10, max: 80, step: 0.1 },
+  antebrazo: { label: "Perímetro de antebrazo", unit: "cm", min: 10, max: 60, step: 0.1 },
+  torax_c: { label: "Perímetro de tórax mesoesternal", unit: "cm", min: 40, max: 200, step: 0.1 },
+  cefalico: { label: "Perímetro cefálico", unit: "cm", min: 25, max: 70, step: 0.1 },
+  biacromial: { label: "Diámetro biacromial", unit: "cm", min: 20, max: 60, step: 0.1 },
+  biiliocrestal: { label: "Diámetro biiliocrestal", unit: "cm", min: 15, max: 50, step: 0.1 },
+  torax_t: { label: "Diámetro de tórax transverso", unit: "cm", min: 15, max: 50, step: 0.1 },
+  torax_ap: { label: "Diámetro de tórax anteroposterior", unit: "cm", min: 10, max: 40, step: 0.1 },
+  humero: { label: "Diámetro de húmero", unit: "cm", min: 3, max: 12, step: 0.01 },
+  femur: { label: "Diámetro de fémur", unit: "cm", min: 5, max: 15, step: 0.01 },
+  talla_sentado: { label: "Talla sentado", unit: "cm", min: 40, max: 120, step: 0.1 },
+  peso_pre: { label: "Peso antes del entrenamiento", unit: "kg", min: 20, max: 250, step: 0.05 },
+  peso_post: { label: "Peso después del entrenamiento", unit: "kg", min: 20, max: 250, step: 0.05 },
+  duracion_h: { label: "Duración del entrenamiento", unit: "h", min: 0.25, max: 12, step: 0.25 },
+  liquido_ingerido: { label: "Líquido ingerido durante", unit: "L", min: 0, max: 15, step: 0.05 },
+  orina: { label: "Orina durante", unit: "L", min: 0, max: 5, step: 0.05 },
+  carga_entrenamiento: { label: "Carga de entrenamiento", options: [{ value: "ligera", label: "Ligera (baja intensidad o habilidad)" }, { value: "moderada", label: "Moderada (~1 h/día)" }, { value: "alta", label: "Alta (1–3 h/día)" }, { value: "muy_alta", label: "Muy alta (> 4–5 h/día)" }] },
+  nrs_estado: { label: "NRS: deterioro del estado nutricio", options: [{ value: "0", label: "0 · Normal" }, { value: "1", label: "1 · Pérdida > 5 % en 3 meses o ingesta 50–75 %" }, { value: "2", label: "2 · Pérdida > 5 % en 2 meses, IMC 18.5–20.5 o ingesta 25–60 %" }, { value: "3", label: "3 · Pérdida > 5 % en 1 mes, IMC < 18.5 o ingesta 0–25 %" }] },
+  nrs_severidad: { label: "NRS: severidad de la enfermedad", options: [{ value: "0", label: "0 · Requerimientos normales" }, { value: "1", label: "1 · Fractura de cadera, crónicos con complicación, EPOC, diálisis, diabetes, cáncer" }, { value: "2", label: "2 · Cirugía abdominal mayor, EVC, neumonía severa, hematológico" }, { value: "3", label: "3 · Trauma craneal, trasplante de médula, UCI (APACHE > 10)" }] },
+  glim_perdida: { label: "GLIM: pérdida de peso", options: [{ value: "0", label: "No significativa" }, { value: "1", label: "> 5 % en 6 meses o 10–20 % en más de 6 meses" }, { value: "2", label: "> 10 % en 6 meses o > 20 % en más de 6 meses" }] },
+  glim_musculo: { label: "GLIM: masa muscular reducida", options: [{ value: "0", label: "No" }, { value: "1", label: "Déficit leve a moderado" }, { value: "2", label: "Déficit severo" }] },
+  glim_ingesta: { label: "GLIM: ingesta ≤ 50 % > 1 semana, reducción > 2 semanas o malabsorción", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
+  glim_inflamacion: { label: "GLIM: enfermedad aguda o crónica con inflamación", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
+  dias_sin_ingesta: { label: "Días con ingesta escasa o nula", unit: "días", min: 0, max: 120, step: 1 },
+  electrolitos_bajos: { label: "K, P o Mg bajos antes de alimentar", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
+  antecedentes_riesgo: { label: "Alcohol, insulina, quimioterapia, antiácidos o diuréticos", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
+  peso_pregestacional: { label: "Peso pregestacional", unit: "kg", min: 30, max: 250, step: 0.1 },
+  semanas_gestacion: { label: "Semanas de gestación", unit: "semanas", min: 1, max: 42, step: 1 },
+  etapa_materna: { label: "Etapa", options: [{ value: "t1", label: "1.er trimestre" }, { value: "t2", label: "2.º trimestre" }, { value: "t3", label: "3.er trimestre" }, { value: "l1", label: "Lactancia 0–6 meses" }, { value: "l2", label: "Lactancia 7–12 meses" }] },
+  get_base: { label: "Requerimiento sin embarazo", unit: "kcal/día", min: 800, max: 5000, step: 10 },
+  mna_ingesta: { label: "MNA A: ¿comió menos en 3 meses?", options: [{ value: "0", label: "Mucho menos" }, { value: "1", label: "Moderadamente menos" }, { value: "2", label: "Igual" }] },
+  mna_peso: { label: "MNA B: pérdida de peso en 3 meses", options: [{ value: "0", label: "> 3 kg" }, { value: "1", label: "No sabe" }, { value: "2", label: "1–3 kg" }, { value: "3", label: "Sin pérdida" }] },
+  mna_movilidad: { label: "MNA C: movilidad", options: [{ value: "0", label: "Cama o silla" }, { value: "1", label: "Se levanta pero no sale" }, { value: "2", label: "Sale de casa" }] },
+  mna_estres: { label: "MNA D: estrés o enfermedad aguda en 3 meses", options: [{ value: "0", label: "Sí" }, { value: "2", label: "No" }] },
+  mna_neuro: { label: "MNA E: problemas neuropsicológicos", options: [{ value: "0", label: "Demencia o depresión grave" }, { value: "1", label: "Demencia leve" }, { value: "2", label: "Sin problemas" }] },
 };
 
 export type Values = Partial<Record<InputKey, number | string>>;
@@ -166,7 +213,7 @@ const ELBOW: Record<Sex, [number, number, number][]> = {
 
 const LOSS: Record<string, [number, number, string]> = { "1s": [1, 2, "1 semana"], "1m": [5, 5, "1 mes"], "3m": [7.5, 7.5, "3 meses"], "6m": [10, 10, "6 meses"] };
 
-export const FORMULAS: FormulaDef[] = [
+const BASE_FORMULAS: FormulaDef[] = [
   // ───────── Peso
   {
     id: "imc", category: "peso", label: "Índice de masa corporal (IMC)", source: "Quetelet; clasificación OMS 2006 y NOM-008-SSA3-2010", inputs: ["peso", "talla"],
@@ -594,6 +641,8 @@ export const FORMULAS: FormulaDef[] = [
     },
   },
 ];
+
+export const FORMULAS: FormulaDef[] = [...BASE_FORMULAS, ...SPECIALTY_FORMULAS];
 
 function withExtra<T extends { extra?: { label: string; value: string }[] }>(o: T, extra: { label: string; value: string }[]) {
   return { ...o, extra: [...extra, ...(o.extra ?? [])] };

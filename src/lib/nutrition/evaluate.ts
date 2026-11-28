@@ -112,4 +112,6 @@ export const evaluationLabels: Record<string, string> = {
   amb: "Área muscular de brazo (cm²)",
   masa_muscular_kg: "Masa muscular esquelética (kg)",
   cambio_peso_habitual: "Cambio vs peso habitual (%)",
+  etm_pliegues: "Error técnico en pliegues (%)",
+  etm_otros: "Error técnico en perímetros y diámetros (%)",
 };

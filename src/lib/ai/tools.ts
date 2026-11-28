@@ -287,7 +287,7 @@ export function proTools(supabase: SupabaseClient, onCard: (c: CalcResult) => vo
         if ("error" in found) return found;
         const [{ data: p }, { data: an }, { data: lab }] = await Promise.all([
           supabase.from("patients").select("sex, birth_date, lifestyle").eq("id", found.id).maybeSingle(),
-          supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia").eq("patient_id", found.id).order("measured_at", { ascending: false }).limit(12),
+          supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, lengths").eq("patient_id", found.id).order("measured_at", { ascending: false }).limit(12),
           supabase.from("lab_results").select("values").eq("patient_id", found.id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
         ]);
         if (!p) return { error: "No encontré al paciente." };

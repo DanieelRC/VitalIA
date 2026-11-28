@@ -1,8 +1,7 @@
-export const CIRC = ["cintura", "cadera", "brazo", "brazo_contraido", "muslo_superior", "muslo", "pantorrilla", "cuello", "muneca"];
-export const FOLDS = ["triceps", "biceps", "subescapular", "suprailiaco", "supraespinal", "abdominal", "muslo", "pecho", "axilar", "pantorrilla"];
-export const DIAM = ["humero", "codo", "femur", "muneca"];
-export const BIA = ["grasa_pct", "musculo_kg", "agua_pct", "visceral"];
+import { MEASURES } from "@/lib/specialties";
 
-/** Los diámetros óseos van en cm; un valor mayor de 30 solo puede estar en mm (p. ej. húmero 64 mm → 6.4 cm). */
+const D_MAX = Object.fromEntries(MEASURES.filter((m) => m.group === "d").map((m) => [m.key, m.max]));
+
+/** Los diámetros óseos van en cm; un valor por encima del rango de esa medida solo puede estar en mm (húmero 64 mm → 6.4 cm). */
 export const diametersCm = (d: Record<string, number>) =>
-  Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v > 30 ? Math.round(v * 10) / 100 : v]));
+  Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v > (D_MAX[k] ?? 30) ? Math.round(v * 10) / 100 : v]));

@@ -6,6 +6,7 @@ import { CLINIC_TZ } from "@/lib/time";
 import { followUpAlerts, type AlertKind } from "@/lib/alerts";
 import { createClient } from "@/lib/supabase/server";
 import { getSubscription } from "@/lib/plan";
+import { getClinicSpecialties } from "@/lib/data";
 
 const ALERT_TONE: Record<AlertKind, "danger" | "warn" | "info" | "neutral"> = { alarma: "danger", apego: "warn", inactivo: "neutral", fotos: "info" };
 const ALERT_LABEL: Record<AlertKind, string> = { alarma: "Alarma", apego: "Apego bajo", inactivo: "Sin actividad", fotos: "Por comentar" };
@@ -33,7 +34,7 @@ export default async function Dashboard() {
     supabase.from("staff_notifications").select("id", { count: "exact", head: true }).is("read_at", null),
     supabase.from("staff_notifications").select("id", { count: "exact", head: true }).is("read_at", null).in("priority", ["urgente", "alta"]),
   ]);
-  const sub = await getSubscription();
+  const [sub, specialties] = await Promise.all([getSubscription(), getClinicSpecialties()]);
   const spent = (usage.data ?? []).reduce((a, r) => a + Number(r.cost_usd), 0);
   const budget = Math.min(Number(settings.data?.monthly_budget_usd ?? 0), sub?.plan.ai_budget_usd ?? Infinity);
   // Mensajes sin leer enviados por pacientes (los del nutriólogo se marcan al abrir el hilo)
@@ -71,6 +72,12 @@ export default async function Dashboard() {
           ))}
         </dl>
       </section>
+      {!specialties?.length && (
+        <Link href="/consultorio/ajustes#especialidad" className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-primary/40 bg-primary-soft px-4 py-3 text-sm transition-colors hover:border-primary">
+          <span><strong className="block">Elige tu especialidad</strong><span className="text-muted">Las medidas, fórmulas y el expediente se adaptan: general, deportiva (ISAK), clínica o pediatría/materno.</span></span>
+          <SlidersHorizontal className="size-5 shrink-0 text-primary" />
+        </Link>
+      )}
       {(notif.count ?? 0) > 0 && (
         <Link href="/consultorio/notificaciones" className={`mt-4 flex items-center gap-3 rounded-2xl border p-4 shadow-soft transition-colors ${notifImportant.count ? "border-danger/40 bg-danger-soft hover:border-danger" : "border-border bg-surface hover:border-primary/40"}`}>
           <span className={`grid size-11 shrink-0 place-items-center rounded-full ${notifImportant.count ? "bg-danger text-white" : "bg-primary-soft text-primary"}`}><Bell className="size-5" /></span>

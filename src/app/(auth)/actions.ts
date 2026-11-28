@@ -1,5 +1,6 @@
 "use server";
 import { authErrorMessage } from "@/lib/auth-errors";
+import { isSpecialty } from "@/lib/specialties";
 import { headers } from "next/headers";
 import { passwordSchema } from "@/lib/password";
 import { redirect } from "next/navigation";
@@ -48,6 +49,7 @@ export async function signUp(_: FormState, fd: FormData): Promise<FormState> {
     license: z.string().trim().max(20).regex(/^[0-9A-Za-z-]*$/, "La cédula solo lleva números y letras").optional(),
     terms: z.literal("on", "Debes aceptar el aviso de privacidad y los términos"),
   }).safeParse(Object.fromEntries(fd));
+  const specialties = fd.getAll("specialties").map(String).filter(isSpecialty);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const d = parsed.data;
 
@@ -76,7 +78,9 @@ export async function signUp(_: FormState, fd: FormData): Promise<FormState> {
     await admin.auth.admin.deleteUser(created.user.id);
     return { error: "No se pudo crear el consultorio. Intenta de nuevo." };
   }
-  if (d.license) await admin.from("clinic_settings").update({ license: d.license }).eq("clinic_id", clinicId);
+  if (d.license || specialties.length) {
+    await admin.from("clinic_settings").update({ ...(d.license ? { license: d.license } : {}), ...(specialties.length ? { specialties } : {}) }).eq("clinic_id", clinicId);
+  }
   // Evidencia de aceptación (fecha, versión, IP y navegador)
   await recordAcceptance({ userId: created.user.id, document: "aviso_vitalia", clinicId });
   await recordAcceptance({ userId: created.user.id, document: "terminos", clinicId });

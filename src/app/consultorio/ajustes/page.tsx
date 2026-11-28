@@ -5,6 +5,7 @@ import { Alert, Card, Field, fmtDateTime, Input, PageHeader, Stat, Table, Td } f
 import { createClient, requireRole } from "@/lib/supabase/server";
 import { getSubscription } from "@/lib/plan";
 import { MfaSettings } from "@/components/mfa-settings";
+import { isSpecialty, SPECIALTY_HINT, SPECIALTY_KEYS, SPECIALTY_LABEL } from "@/lib/specialties";
 
 export const metadata = { title: "Ajustes" };
 
@@ -28,6 +29,18 @@ async function saveClinic(_: FormState, fd: FormData): Promise<FormState> {
   if (error) return { error: error.message };
   revalidatePath("/consultorio/ajustes");
   return { ok: "Datos del consultorio guardados." };
+}
+
+async function saveSpecialties(_: FormState, fd: FormData): Promise<FormState> {
+  "use server";
+  const s = await requireRole("nutriologo");
+  const list = fd.getAll("specialties").map(String).filter(isSpecialty);
+  if (!list.length) return { error: "Elige al menos una especialidad." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("clinic_settings").update({ specialties: list, updated_at: new Date().toISOString() }).eq("clinic_id", s.clinicId!);
+  if (error) return { error: error.message };
+  revalidatePath("/consultorio", "layout");
+  return { ok: "Especialidades guardadas: las medidas y fórmulas ya se adaptan." };
 }
 
 async function saveAi(_: FormState, fd: FormData): Promise<FormState> {
@@ -82,6 +95,21 @@ export default async function Settings() {
     <>
       <PageHeader title="Ajustes del consultorio e IA" />
       <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Especialidad" className="lg:col-span-2">
+          <div id="especialidad" className="-mt-16 pt-16" />
+          <p className="mb-3 text-sm text-muted">Las medidas, fórmulas y secciones del expediente se adaptan a lo que eliges. Puedes elegir varias y, en cada paciente, activar otro perfil (por ejemplo, un deportista en consulta general).</p>
+          <ActionForm action={saveSpecialties} className="grid gap-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {SPECIALTY_KEYS.map((k) => (
+                <label key={k} className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary-soft">
+                  <input type="checkbox" name="specialties" value={k} defaultChecked={!!c.specialties?.includes(k)} className="mt-1" />
+                  <span><span className="block font-semibold">{SPECIALTY_LABEL[k]}</span><span className="text-sm text-muted">{SPECIALTY_HINT[k]}</span></span>
+                </label>
+              ))}
+            </div>
+            <div><SubmitButton size="sm">Guardar especialidades</SubmitButton></div>
+          </ActionForm>
+        </Card>
         <MfaSettings />
         <Card title="Datos del consultorio (aparecen en los PDF y en tu aviso de privacidad)">
           <ActionForm action={saveClinic} className="grid gap-3 sm:grid-cols-2">

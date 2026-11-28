@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { FormulaResultCard } from "@/components/formula-result";
 import { Card, Empty, Field, fmtDate, Input, Select } from "@/components/ui";
-import { getPatient } from "@/lib/data";
+import { getClinicSpecialties, getPatient } from "@/lib/data";
+import { activeSpecialties, extraInputsFor, SPECIALTY_LABEL, suggestedFormulaIds } from "@/lib/specialties";
 import { patientValues } from "@/lib/nutrition/patient-values";
 import { CATEGORY_LABEL, evaluateAll, FORMULAS, INPUTS, type Category, type InputKey, type Values } from "@/lib/nutrition/registry";
 import { createClient } from "@/lib/supabase/server";
@@ -9,17 +10,20 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata = { title: "Evaluación completa" };
 
 /** Datos que no están en el expediente y se pueden agregar aquí para calcular más (no se guardan). */
-const EXTRA: InputKey[] = ["actividad_iom", "enfermedad_aguda", "complexion", "peso_teorico", "peso_anterior", "periodo", "largo_pierna", "hemienvergadura", "rodilla_maleolo", "prealbumina", "linfocitos", "transferrina", "creatinina_orina", "creatinina_esperada"];
+const BASE_EXTRA: InputKey[] = ["actividad_iom", "enfermedad_aguda", "complexion", "peso_teorico", "peso_anterior", "periodo", "largo_pierna", "hemienvergadura", "rodilla_maleolo", "prealbumina", "linfocitos", "transferrina", "creatinina_orina", "creatinina_esperada"];
 
 export default async function Evaluacion({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const supabase = await createClient();
-  const [p, anthro, progress, labs] = await Promise.all([
+  const [p, anthro, progress, labs, specialties] = await Promise.all([
     getPatient(id),
-    supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia").eq("patient_id", id).order("measured_at", { ascending: false }).limit(20),
+    supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, lengths").eq("patient_id", id).order("measured_at", { ascending: false }).limit(20),
     supabase.from("progress_logs").select("logged_at, weight_kg").eq("patient_id", id).not("weight_kg", "is", null).order("logged_at", { ascending: false }).limit(60),
     supabase.from("lab_results").select("taken_on, values").eq("patient_id", id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
+    getClinicSpecialties(),
   ]);
+  const active = activeSpecialties(specialties, p.eval_profile);
+  const EXTRA = [...new Set([...extraInputsFor(active), ...BASE_EXTRA])].filter((k): k is InputKey => k in INPUTS);
   const rows = anthro.data ?? [];
   const latest = rows[0] ?? null;
   const history = [
@@ -33,8 +37,11 @@ export default async function Evaluacion({ params, searchParams }: { params: Pro
   for (const k of EXTRA) if (q[k]) added[k] = INPUTS[k].options ? q[k] : Number(q[k]);
   const all = { ...values, ...added };
   const results = evaluateAll(all);
+  // Primero lo de la especialidad; el resto se agrupa por categoría
+  const suggestedIds = suggestedFormulaIds(active);
+  const suggested = suggestedIds.flatMap((sid) => results.filter((r) => r.def.id === sid));
   const byCat = new Map<Category, typeof results>();
-  for (const r of results) byCat.set(r.def.category, [...(byCat.get(r.def.category) ?? []), r]);
+  for (const r of results) if (!suggested.includes(r)) byCat.set(r.def.category, [...(byCat.get(r.def.category) ?? []), r]);
 
   // Qué datos faltan más seguido para calcular otras fórmulas
   const done = new Set(results.map((r) => r.def.id));
@@ -81,6 +88,14 @@ export default async function Evaluacion({ params, searchParams }: { params: Pro
           <div className="flex items-end"><button className="min-h-10 rounded-full bg-primary px-4 text-sm font-semibold text-primary-fg">Recalcular</button></div>
         </form>
       </details>
+
+      {suggested.length > 0 && (
+        <Card title={`Para tu especialidad · ${active!.map((a) => SPECIALTY_LABEL[a]).join(", ")}`}>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {suggested.map(({ def, result }) => <FormulaResultCard key={def.id} def={def} result={result} />)}
+          </div>
+        </Card>
+      )}
 
       {(Object.keys(CATEGORY_LABEL) as Category[]).filter((c) => byCat.has(c)).map((c) => (
         <Card key={c} title={CATEGORY_LABEL[c]}>
