@@ -26,7 +26,7 @@ export type InputKey =
   // Clínica
   | "nrs_estado" | "nrs_severidad" | "glim_perdida" | "glim_musculo" | "glim_ingesta" | "glim_inflamacion" | "dias_sin_ingesta" | "electrolitos_bajos" | "antecedentes_riesgo"
   // Pediatría y materno
-  | "peso_pregestacional" | "semanas_gestacion" | "etapa_materna" | "get_base" | "mna_ingesta" | "mna_peso" | "mna_movilidad" | "mna_estres" | "mna_neuro";
+  | "edad_meses" | "peso_pregestacional" | "semanas_gestacion" | "etapa_materna" | "get_base" | "mna_ingesta" | "mna_peso" | "mna_movilidad" | "mna_estres" | "mna_neuro";
 
 type Opt = { value: string; label: string };
 export type InputDef = { label: string; unit?: string; min?: number; max?: number; step?: number; options?: Opt[] };
@@ -107,6 +107,7 @@ export const INPUTS: Record<InputKey, InputDef> = {
   dias_sin_ingesta: { label: "Días con ingesta escasa o nula", unit: "días", min: 0, max: 120, step: 1 },
   electrolitos_bajos: { label: "K, P o Mg bajos antes de alimentar", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
   antecedentes_riesgo: { label: "Alcohol, insulina, quimioterapia, antiácidos o diuréticos", options: [{ value: "0", label: "No" }, { value: "1", label: "Sí" }] },
+  edad_meses: { label: "Edad en meses", unit: "meses", min: 0, max: 228, step: 0.1 },
   peso_pregestacional: { label: "Peso pregestacional", unit: "kg", min: 30, max: 250, step: 0.1 },
   semanas_gestacion: { label: "Semanas de gestación", unit: "semanas", min: 1, max: 42, step: 1 },
   etapa_materna: { label: "Etapa", options: [{ value: "t1", label: "1.er trimestre" }, { value: "t2", label: "2.º trimestre" }, { value: "t3", label: "3.er trimestre" }, { value: "l1", label: "Lactancia 0–6 meses" }, { value: "l2", label: "Lactancia 7–12 meses" }] },

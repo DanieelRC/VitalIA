@@ -15,6 +15,7 @@ const tabs: { href: string; label: string; key?: string }[] = [
   { href: "/antropometria", label: "Antropometría" },
   { href: "/evaluacion", label: "Evaluación completa" },
   { href: "/soporte", label: "Soporte nutricional", key: "soporte" },
+  { href: "/crecimiento", label: "Crecimiento", key: "crecimiento" },
   { href: "/plan", label: "Plan alimenticio" },
   { href: "/r24h", label: "Recordatorio 24 h" },
   { href: "/comidas", label: "Comidas" },
@@ -51,7 +52,7 @@ export default async function PatientLayout({ children, params }: { children: Re
           {(p.is_demo || p.is_case) && <Badge tone="warn">{p.is_case ? "Caso clínico ficticio" : "Datos ficticios · no se puede invitar"}</Badge>}
         </div>
       </div>
-      <div data-tour="tabs"><Tabs base={`/consultorio/pacientes/${id}`} items={tabs.filter((t) => !t.key || tabVisible(t.key, active)).map(({ href, label }) => ({ href, label }))} /></div>
+      <div data-tour="tabs"><Tabs base={`/consultorio/pacientes/${id}`} items={tabs.filter((t) => !t.key || (tabVisible(t.key, active) && (t.key !== "crecimiento" || (p.birth_date != null && ageFromBirthDate(p.birth_date) < 19)))).map(({ href, label }) => ({ href, label }))} /></div>
       <Suspense><Tour name="expediente" steps={TOUR} seen={!!onboarding.tours?.expediente} /></Suspense>
       {children}
     </>

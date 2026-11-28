@@ -2,6 +2,7 @@
 // (`registry.ts`), así que aparecen en la calculadora, la Evaluación completa y el agente.
 import type { Sex } from "./anthropometry";
 import { somatotype, somatotypeLabel } from "./clinical";
+import { INDICATOR_LABEL, interpret, percentile, zscore, type Indicator } from "./who";
 import type { FormulaDef, FormulaResult, InputKey, Tone } from "./registry";
 
 type V = { n: (k: InputKey) => number; s: (k: InputKey) => string; has: (k: InputKey) => boolean; sex: Sex };
@@ -214,6 +215,33 @@ export const SPECIALTY_FORMULAS: FormulaDef[] = [
   },
 
   // ───────── Pediatría y materno
+  ...([
+    ["zscore_imc_edad", "imc_edad", "IMC", "kg/m²"],
+    ["zscore_peso_edad", "peso_edad", "peso", "kg"],
+    ["zscore_talla_edad", "talla_edad", "talla", "cm"],
+    ["zscore_pc_edad", "pc_edad", "cefalico", "cm"],
+  ] as [string, Indicator, InputKey | "IMC", string][]).map(([id, ind, key, unit]): FormulaDef => ({
+    id, category: "materno", label: `${INDICATOR_LABEL[ind]} (puntaje Z OMS)`, source: "OMS 2006 (0–5 años) y 2007 (5–19 años)",
+    inputs: key === "IMC" ? ["sexo", "edad_meses", "peso", "talla"] : ["sexo", "edad_meses", key], ages: [0, 19],
+    compute: (v) => {
+      const x = key === "IMC" ? v.n("peso") / (v.n("talla") / 100) ** 2 : v.n(key);
+      const z = zscore(ind, v.sex, v.n("edad_meses"), x);
+      if (z == null) return null;
+      const i = interpret(ind, z, v.n("edad_meses"));
+      return { value: z, unit: "DE", display: `${z > 0 ? "+" : ""}${f(z, 2)} DE`, interpretation: i.label, tone: i.tone, formula: `Z = ((X/M)^L − 1) ÷ (L·S) con X = ${f(x, 1)} ${unit} a los ${f(v.n("edad_meses"), 1)} meses`, extra: [{ label: "Percentil", value: `${f(percentile(z), 1)}` }] };
+    },
+  })),
+  {
+    id: "zscore_peso_talla", category: "materno", label: "Peso para la talla (puntaje Z OMS)", source: "OMS 2006 (menores de 5 años)", inputs: ["sexo", "edad_meses", "peso", "talla"], ages: [0, 5],
+    compute: (v) => {
+      // Menores de 2 años: longitud acostada; de 2 a 5: talla de pie (la OMS resta 0.7 cm si se midió acostado)
+      const ind: Indicator = v.n("edad_meses") < 24 ? "peso_longitud" : "peso_talla";
+      const z = zscore(ind, v.sex, Math.round(v.n("talla") * 2) / 2, v.n("peso"));
+      if (z == null) return null;
+      const i = interpret("peso_talla", z, v.n("edad_meses"));
+      return { value: z, unit: "DE", display: `${z > 0 ? "+" : ""}${f(z, 2)} DE`, interpretation: i.label, tone: i.tone, formula: `${INDICATOR_LABEL[ind]}: ${f(v.n("peso"), 1)} kg a ${f(v.n("talla"), 1)} cm`, extra: [{ label: "Percentil", value: f(percentile(z), 1) }] };
+    },
+  },
   {
     id: "grasa_slaughter", category: "materno", label: "% de grasa en niños y adolescentes (Slaughter)", source: "Slaughter, 1988", inputs: ["sexo", "edad", "pt", "ppa"], ages: [8, 18],
     compute: (v) => { const s = v.n("pt") + v.n("ppa"), g = v.sex === "M" ? 0.735 * s + 1 : 0.61 * s + 5.1; return { value: r(g), unit: "%", formula: `${v.sex === "M" ? "0.735" : "0.610"} × (${f(s)} mm) + ${v.sex === "M" ? "1.0" : "5.1"}` }; },

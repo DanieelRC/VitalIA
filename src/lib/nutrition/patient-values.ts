@@ -1,6 +1,7 @@
 // Arma los datos de la «Evaluación completa» a partir del expediente: perfil, última antropometría, peso habitual,
 // peso de hace ~3 meses y últimos laboratorios. Lo que no exista se queda vacío (la fórmula no se calcula).
 import { ageFromBirthDate } from "./anthropometry";
+import { ageInMonths } from "./who";
 import type { InputKey, Values } from "./registry";
 
 type Anthro = { measured_at: string; weight_kg: number | null; height_cm: number | null; circumferences?: Record<string, number> | null; skinfolds?: Record<string, number> | null; diameters?: Record<string, number> | null; bia?: Record<string, number> | null; lengths?: Record<string, number> | null };
@@ -19,7 +20,12 @@ export function patientValues(p: Patient, latest: Anthro | null, history: Weight
   };
 
   if (p.sex) set("sexo", p.sex, "perfil");
-  if (p.birth_date) set("edad", ageFromBirthDate(p.birth_date, latest ? new Date(latest.measured_at) : new Date()), "perfil");
+  if (p.birth_date) {
+    const at = latest ? new Date(latest.measured_at) : new Date();
+    set("edad", ageFromBirthDate(p.birth_date, at), "perfil");
+    const months = ageInMonths(p.birth_date, at);
+    if (months < 228) set("edad_meses", Math.round(months * 10) / 10, "perfil");
+  }
   if (latest) {
     const at = `medición del ${latest.measured_at}`;
     set("peso", num(latest.weight_kg), at);

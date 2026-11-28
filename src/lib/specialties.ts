@@ -104,7 +104,7 @@ export const SUGGESTED_FORMULAS: Record<Specialty, string[]> = {
   general: ["imc", "peso_teorico_hamwi", "peso_ajustado", "icc", "ice", "cintura_riesgo", "grasa_durnin", "get_iom"],
   deportiva: ["somatotipo", "kerr_5c", "phantom_z", "grasa_yuhasz", "grasa_faulkner", "grasa_durnin", "suma_6_pliegues", "suma_8_pliegues", "masa_muscular_lee", "tasa_sudoracion", "hc_entrenamiento"],
   clinica: ["nrs_2002", "glim", "must", "irn", "realimentacion", "peso_chumlea", "talla_rodilla", "ireton_jones", "energia_aga", "tfg_ckd_epi"],
-  pediatria_materno: ["ganancia_gestacional", "energia_embarazo", "grasa_slaughter", "mna_sf", "imc"],
+  pediatria_materno: ["zscore_imc_edad", "zscore_talla_edad", "zscore_peso_edad", "zscore_peso_talla", "zscore_pc_edad", "ganancia_gestacional", "energia_embarazo", "grasa_slaughter", "mna_sf", "imc"],
 };
 
 export function suggestedFormulaIds(active: Specialty[] | null): string[] {
@@ -115,6 +115,7 @@ export function suggestedFormulaIds(active: Specialty[] | null): string[] {
 /** Pestañas del expediente que dependen de la especialidad (las demás siempre se ven). */
 export const SPECIALTY_TABS: Record<string, Specialty[]> = {
   soporte: ["clinica"],
+  crecimiento: ["pediatria_materno"],
 };
 export const tabVisible = (tab: string, active: Specialty[] | null) =>
   !SPECIALTY_TABS[tab] || !active || SPECIALTY_TABS[tab].some((s) => active.includes(s));
