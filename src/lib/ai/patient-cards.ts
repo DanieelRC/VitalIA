@@ -1,4 +1,5 @@
 import "server-only";
+import { preconsultText, type PreconsultAnswers } from "@/lib/preconsult";
 import { describeAversions, parseAversions } from "@/lib/aversions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ageFromBirthDate, evaluationLabels } from "@/lib/nutrition";
@@ -13,12 +14,14 @@ type Out = Promise<CalcResult | { error: string }>;
  * Con `anon` no se incluye el nombre: es lo que se envía al modelo en el Copiloto de consulta.
  */
 export async function patientCard(supabase: SupabaseClient, id: string, anon = false): Out {
-  const [p, a, plan, labs, prog] = await Promise.all([
+  const [p, a, plan, labs, prog, pre] = await Promise.all([
     supabase.from("patients").select("full_name, birth_date, sex, goal, pathologies, allergies, target_weight_kg, food_aversions, lifestyle").eq("id", id).maybeSingle(),
     supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, results").eq("patient_id", id).order("measured_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("meal_plans").select("name, kcal_target, macros, meals").eq("patient_id", id).eq("status", "activo").maybeSingle(),
     supabase.from("lab_results").select("taken_on, values").eq("patient_id", id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("progress_logs").select("logged_at, weight_kg, waist_cm, adherence").eq("patient_id", id).order("logged_at", { ascending: false }).limit(5),
+    // Cuestionario previo de los últimos 30 días (lo subjetivo, en palabras del paciente)
+    supabase.from("preconsult_forms").select("answers, created_at").eq("patient_id", id).gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (!p.data) return { error: "No se encontró ese paciente." };
   const d = p.data;
@@ -70,6 +73,10 @@ export async function patientCard(supabase: SupabaseClient, id: string, anon = f
   for (const g of prog.data ?? []) {
     const parts = [num(g.weight_kg) ? `${num(g.weight_kg)} kg` : "", num(g.waist_cm) ? `cintura ${num(g.waist_cm)} cm` : "", num(g.adherence) ? `apego ${num(g.adherence)}` : ""].filter(Boolean);
     if (parts.length) R.push({ etiqueta: `Progreso · ${String(g.logged_at).slice(0, 10)}`, valor: parts.join(" · ") });
+  }
+  if (pre.data) for (const line of preconsultText(pre.data.answers as Partial<PreconsultAnswers>)) {
+    const [k, ...v] = line.split(": ");
+    R.push({ etiqueta: `Cuestionario previo · ${k}`, valor: v.join(": "), nota: `Lo contestó el ${pre.data.created_at.slice(0, 10)}` });
   }
   return {
     titulo: `Expediente · ${anon ? "paciente en consulta" : d.full_name}`, datos, resultados: R,

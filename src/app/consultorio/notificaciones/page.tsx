@@ -12,7 +12,7 @@ export const metadata = { title: "Notificaciones" };
 
 const ICON: Record<NotificationKind, LucideIcon> = {
   alarma: AlertTriangle, mensaje: MessageCircle, cita: CalendarClock, cita_cancelada: CalendarX, foto: Camera, archivo: FileUp,
-  r24h: ClipboardList, tarea: CheckCircle2, arco: ShieldCheck, activacion: UserCheck, pago: CreditCard, ia: Bot,
+  r24h: ClipboardList, tarea: CheckCircle2, arco: ShieldCheck, activacion: UserCheck, pago: CreditCard, ia: Bot, preconsulta: ClipboardList,
 };
 const time = (iso: string) => new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 

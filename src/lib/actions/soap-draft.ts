@@ -1,4 +1,5 @@
 "use server";
+import { preconsultText, type PreconsultAnswers } from "@/lib/preconsult";
 import { createXai } from "@ai-sdk/xai";
 import { generateText } from "ai";
 import { costUsd, estimateCost, LIMIT_MESSAGES, parsePrices } from "@/lib/ai/budget";
@@ -58,7 +59,7 @@ export async function draftSoap(patientId: string, consultationId: string): Prom
     supabase.from("patients").select("birth_date, sex, goal, pathologies, allergies, medications").eq("id", patientId).single(),
   ]);
   const since = (prev?.consulted_at ?? new Date(Date.now() - 60 * 864e5).toISOString()).slice(0, 10);
-  const [notes, anthro, progress, recalls, labs, plan, daily] = await Promise.all([
+  const [notes, anthro, progress, recalls, labs, plan, daily, pre] = await Promise.all([
     supabase.from("quick_notes").select("body, created_at").eq("patient_id", patientId).order("created_at", { ascending: false }).limit(10),
     supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, results").eq("patient_id", patientId).order("measured_at", { ascending: false }).limit(2),
     supabase.from("progress_logs").select("logged_at, weight_kg, adherence, exercise_minutes, notes").eq("patient_id", patientId).gte("logged_at", since).order("logged_at"),
@@ -66,6 +67,7 @@ export async function draftSoap(patientId: string, consultationId: string): Prom
     supabase.from("lab_results").select("taken_on, values").eq("patient_id", patientId).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("meal_plans").select("kcal_target, macros").eq("patient_id", patientId).eq("status", "activo").maybeSingle(),
     supabase.from("daily_logs").select("water_glasses, energy, satiety, digestion").eq("patient_id", patientId).gte("day", since),
+    supabase.from("preconsult_forms").select("answers, created_at").eq("patient_id", patientId).gte("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
 
   const L: string[] = [];
@@ -73,6 +75,7 @@ export async function draftSoap(patientId: string, consultationId: string): Prom
   L.push(`Motivo de consulta: ${cons.reason ?? "—"}`);
   if (prev) L.push(`Plan acordado en la consulta anterior (${prev.consulted_at.slice(0, 10)}): ${prev.plan ?? "—"}`);
   for (const [k, label] of [["subjective", "S"], ["objective", "O"], ["assessment", "A"], ["plan", "P"]] as const) if (cons[k]) L.push(`Ya escrito en ${label}: ${cons[k]}`);
+  if (pre.data) L.push(`Cuestionario previo que llenó el paciente (${pre.data.created_at.slice(0, 10)}), úsalo para S tal como lo dijo:`, ...preconsultText(pre.data.answers as Partial<PreconsultAnswers>).map((x) => `- ${x}`));
   if (notes.data?.length) L.push("Notas rápidas de consulta:", ...notes.data.map((n) => `- ${n.body.slice(0, 500)}`));
   for (const a of anthro.data ?? []) {
     const res = Object.entries((a.results ?? {}) as Record<string, { value: unknown; label?: string }>).map(([k, v]) => `${k} ${v.value}${v.label ? ` (${v.label})` : ""}`).join(", ");

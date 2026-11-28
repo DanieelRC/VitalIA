@@ -1,7 +1,7 @@
 // Tipos y textos del centro de notificaciones del nutriólogo (las crea la base de datos; ver migración staff_notifications).
 
 export type NotificationKind =
-  | "alarma" | "mensaje" | "cita" | "cita_cancelada" | "foto" | "archivo" | "r24h" | "tarea" | "arco" | "activacion" | "pago" | "ia";
+  | "alarma" | "mensaje" | "cita" | "cita_cancelada" | "foto" | "archivo" | "r24h" | "tarea" | "arco" | "activacion" | "pago" | "ia" | "preconsulta";
 export type NotificationPriority = "urgente" | "alta" | "normal";
 
 export type StaffNotification = {
@@ -11,7 +11,7 @@ export type StaffNotification = {
 
 export const KIND_LABEL: Record<NotificationKind, string> = {
   alarma: "Alarma", mensaje: "Mensaje", cita: "Cita", cita_cancelada: "Cita cancelada", foto: "Foto de comida", archivo: "Archivo",
-  r24h: "Recordatorio 24 h", tarea: "Tarea", arco: "Solicitud ARCO", activacion: "Portal activado", pago: "Suscripción", ia: "Asistente IA",
+  r24h: "Recordatorio 24 h", tarea: "Tarea", arco: "Solicitud ARCO", activacion: "Portal activado", pago: "Suscripción", ia: "Asistente IA", preconsulta: "Cuestionario previo",
 };
 
 export const FILTERS = [

@@ -3,7 +3,7 @@ import { createClient, getSession } from "@/lib/supabase/server";
 // Datos de pacientes y del consultorio. Todo pasa por RLS: solo sale lo del consultorio de la sesión.
 const PATIENT_TABLES = [
   "consultations", "quick_notes", "anthropometry", "meal_plans", "patient_supplements", "patient_routines", "recalls_24h",
-  "progress_logs", "appointments", "messages", "attachments", "daily_logs", "meal_photos", "lab_results", "payments", "meal_checks",
+  "progress_logs", "appointments", "messages", "attachments", "daily_logs", "meal_photos", "lab_results", "payments", "meal_checks", "patient_tasks", "task_checks",
   "arco_requests", "legal_acceptances",
 ];
 const CLINIC_TABLES = [

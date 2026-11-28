@@ -42,13 +42,16 @@ async function removeLog(id: string) {
 export default async function MyProgress() {
   const s = await requireRole("paciente");
   const supabase = await createClient();
-  const [logs, anthro, me, checks, plan] = await Promise.all([
+  const [logs, anthro, me, checks, plan, days] = await Promise.all([
     supabase.from("progress_logs").select("*").eq("patient_id", s.patientId!).order("logged_at", { ascending: false }).limit(200),
     supabase.from("my_anthropometry").select("measured_at, weight_kg, results").eq("patient_id", s.patientId!).order("measured_at"),
     supabase.from("my_patient").select("target_weight_kg").maybeSingle(),
     supabase.from("meal_checks").select("day, done").eq("patient_id", s.patientId!).eq("done", true).gte("day", addDays(todayLocal(), -6)),
-    supabase.from("meal_plans").select("meals").eq("patient_id", s.patientId!).eq("status", "activo").maybeSingle(),
+    supabase.from("meal_plans").select("meals, energy").eq("patient_id", s.patientId!).eq("status", "activo").maybeSingle(),
+    supabase.from("daily_logs").select("day, water_glasses, energy, satiety, digestion").eq("patient_id", s.patientId!).gte("day", addDays(todayLocal(), -6)),
   ]);
+  const waterGoal = Math.max(1, Math.round((Number((plan.data?.energy as { agua_ml?: number } | null)?.agua_ml) || 2000) / 250));
+  const dayLog = new Map((days.data ?? []).map((d) => [d.day, d]));
   const rows = logs.data ?? [];
   const chart = [
     ...(anthro.data ?? []).map((a) => ({ t: a.measured_at, date: fmtDate(a.measured_at, { day: "2-digit", month: "short" }), consulta: a.weight_kg, casa: null })),
@@ -108,6 +111,32 @@ export default async function MyProgress() {
             })}
           </ol>
           <p className="mt-3 text-xs text-muted">{mealsPerDay ? `Marca «Ya comí» en Inicio; tu plan tiene ${mealsPerDay} comidas al día.` : "Cuando tengas un plan activo verás aquí tu constancia."}</p>
+        </section>
+        <section className="rounded-3xl border border-border bg-surface p-5 shadow-soft sm:p-6 lg:col-span-2">
+          <p className="text-sm text-muted">Mi día, esta semana</p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[22rem] text-center text-sm">
+              <thead>
+                <tr className="text-xs text-muted">
+                  <th className="py-1 text-left font-medium" scope="col"><span className="sr-only">Registro</span></th>
+                  {week.map((d) => <th key={d.day} scope="col" className="py-1 font-medium first-letter:uppercase">{fmtDate(d.day, { weekday: "short" }).replace(".", "")}</th>)}
+                </tr>
+              </thead>
+              <tbody className="tabular">
+                <tr><th scope="row" className="py-1.5 text-left text-xs font-medium text-muted">Agua</th>{week.map((d) => {
+                  const g = dayLog.get(d.day)?.water_glasses ?? 0;
+                  return <td key={d.day} className={g >= waterGoal ? "font-semibold text-primary" : g ? "" : "text-muted"}>{g ? `${g}/${waterGoal}` : "–"}</td>;
+                })}</tr>
+                {([["energy", "Energía"], ["satiety", "Saciedad"], ["digestion", "Digestión"]] as const).map(([k, label]) => (
+                  <tr key={k}><th scope="row" className="py-1.5 text-left text-xs font-medium text-muted">{label}</th>{week.map((d) => {
+                    const v = dayLog.get(d.day)?.[k];
+                    return <td key={d.day} className={v ? "" : "text-muted"}>{v ?? "–"}</td>;
+                  })}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-muted">Lo registras en «Mi día», en Inicio. Escalas del 1 al 5; tu nutriólogo también lo ve para tu próxima consulta.</p>
         </section>
       </div>
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">

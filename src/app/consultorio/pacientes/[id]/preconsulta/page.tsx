@@ -1,3 +1,4 @@
+import { preconsultText, type PreconsultAnswers } from "@/lib/preconsult";
 import Link from "next/link";
 import { Alert, Badge, Card, Empty, fmtDate, fmtDateTime, fmtNum } from "@/components/ui";
 import { getPatient } from "@/lib/data";
@@ -20,7 +21,7 @@ export default async function PreConsult({ params }: { params: Promise<{ id: str
   const since = lastCons?.consulted_at ?? new Date(Date.now() - 30 * 864e5).toISOString();
   const sinceDay = since.slice(0, 10);
 
-  const [progress, anthro, recalls, plan, daily, photos, asked, unread, labs, next] = await Promise.all([
+  const [progress, anthro, recalls, plan, daily, photos, asked, unread, labs, next, pre] = await Promise.all([
     supabase.from("progress_logs").select("logged_at, weight_kg, waist_cm, adherence, exercise_minutes, notes").eq("patient_id", id).gte("logged_at", sinceDay).order("logged_at"),
     supabase.from("anthropometry").select("measured_at, weight_kg").eq("patient_id", id).order("measured_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("recalls_24h").select("recall_date, totals, captured_by").eq("patient_id", id).gte("recall_date", sinceDay).order("recall_date", { ascending: false }),
@@ -33,6 +34,7 @@ export default async function PreConsult({ params }: { params: Promise<{ id: str
     supabase.from("messages").select("id", { count: "exact", head: true }).eq("patient_id", id).is("read_at", null).eq("sender_id", p.user_id ?? "00000000-0000-0000-0000-000000000000"),
     supabase.from("lab_results").select("taken_on, values").eq("patient_id", id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("appointments").select("starts_at, status, reason").eq("patient_id", id).gte("starts_at", new Date().toISOString()).neq("status", "cancelada").order("starts_at").limit(1).maybeSingle(),
+    supabase.from("preconsult_forms").select("answers, created_at").eq("patient_id", id).gte("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
 
   const logs = progress.data ?? [];
@@ -61,6 +63,20 @@ export default async function PreConsult({ params }: { params: Promise<{ id: str
           <strong>Señal de alarma.</strong> El paciente escribió al asistente {flagged.some((f) => f.blocked_reason === "eating_disorder") ? "sobre conductas de riesgo alimentario" : "un síntoma de urgencia"} ({fmtDate(flagged[0].created_at)}). El asistente respondió con el mensaje de seguridad; conviene abordarlo en consulta.
         </Alert>
       )}
+
+      <Card title="Cuestionario previo (en palabras del paciente)">
+        {pre.data ? (
+          <>
+            <ul className="grid gap-1.5 text-sm">
+              {preconsultText(pre.data.answers as Partial<PreconsultAnswers>).map((line) => {
+                const [k, ...v] = line.split(": ");
+                return <li key={k}><span className="text-muted">{k}:</span> {v.join(": ")}</li>;
+              })}
+            </ul>
+            <p className="mt-2 text-xs text-muted">Lo contestó el {fmtDateTime(pre.data.created_at)}. El borrador SOAP y el copiloto ya lo usan para la «S».</p>
+          </>
+        ) : <p className="text-sm text-muted">Aún no lo llena. Se le ofrece en su portal cuando tiene cita en los próximos 10 días.</p>}
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Peso">

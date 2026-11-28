@@ -19,7 +19,7 @@ export default async function PortalHome() {
   const s = await requireRole("paciente");
   const supabase = await createClient();
   const pid = s.patientId!;
-  const [plan, appt, last, unread, dayLog, checks, me, tasks, habitChecks] = await Promise.all([
+  const [plan, appt, last, unread, dayLog, checks, me, tasks, habitChecks, pre] = await Promise.all([
     supabase.from("meal_plans").select("name, kcal_target, meals, menu, energy").eq("patient_id", pid).eq("status", "activo").maybeSingle(),
     supabase.from("appointments").select("starts_at, status").eq("patient_id", pid).gte("starts_at", new Date().toISOString()).neq("status", "cancelada").order("starts_at").limit(1).maybeSingle(),
     supabase.from("progress_logs").select("weight_kg, logged_at").eq("patient_id", pid).not("weight_kg", "is", null).order("logged_at", { ascending: false }).order("created_at", { ascending: false }).limit(2),
@@ -33,6 +33,7 @@ export default async function PortalHome() {
       .order("due_date", { nullsFirst: false }).order("created_at"),
     // Constancia de hábitos: marcas de las últimas 7 semanas
     supabase.from("task_checks").select("task_id, day").eq("patient_id", pid).gte("day", new Date(Date.now() - 49 * 864e5).toISOString().slice(0, 10)),
+    supabase.from("preconsult_forms").select("id").eq("patient_id", pid).gte("created_at", new Date(Date.now() - 10 * 864e5).toISOString()).limit(1).maybeSingle(),
   ]);
   const checksByTask = new Map<string, string[]>();
   for (const c of habitChecks.data ?? []) checksByTask.set(c.task_id, [...(checksByTask.get(c.task_id) ?? []), c.day]);
@@ -119,6 +120,9 @@ export default async function PortalHome() {
       </section>
 
       <section aria-label="Acciones" className="grid gap-3 sm:grid-cols-2">
+        {appt.data && appt.data.status !== "completada" && !pre.data && new Date(appt.data.starts_at).getTime() - Date.now() < 10 * 864e5 && (
+          <ActionRow href="/portal/citas#antes" icon={<ClipboardList className="size-5" />} title="Antes de tu cita" text="Cuéntale a tu nutriólogo cómo te fue. Toma un minuto." />
+        )}
         <ActionRow href="/portal/comidas" icon={<Camera className="size-5" />} title="Foto de tu comida" text="Súbela y tu nutriólogo te deja comentarios." />
         <ActionRow href="/portal/super" icon={<ShoppingBasket className="size-5" />} title="Lista del súper" text="Los ingredientes de tu menú de la semana, ya sumados." />
         <ActionRow href="/portal/intercambios" icon={<Repeat className="size-5" />} title="Intercambios" text="Cambia un alimento por otro del mismo grupo." />

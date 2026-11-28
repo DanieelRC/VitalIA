@@ -12,6 +12,8 @@ export async function GET() {
     progreso: supabase.from("progress_logs").select("*").eq("patient_id", pid).order("logged_at"),
     registro_diario: supabase.from("daily_logs").select("*").eq("patient_id", pid).order("day"),
     comidas_marcadas: supabase.from("meal_checks").select("*").eq("patient_id", pid).order("day"),
+    tareas_y_habitos: supabase.from("patient_tasks").select("title, details, due_date, done_at, repeat, created_at").eq("patient_id", pid).order("created_at"),
+    habitos_marcados: supabase.from("task_checks").select("task_id, day").eq("patient_id", pid).order("day"),
     recordatorios_24h: supabase.from("my_recalls").select("*").eq("patient_id", pid),
     planes: supabase.from("meal_plans").select("*").eq("patient_id", pid),
     citas: supabase.from("appointments").select("starts_at, ends_at, status, reason").eq("patient_id", pid).order("starts_at"),

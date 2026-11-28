@@ -5,6 +5,7 @@ import { Badge, Card, Empty, Field, fmtDate, fmtDateTime, Input, PageHeader, Sel
 import { createClient, requireRole } from "@/lib/supabase/server";
 import { freeSlots, type Availability } from "@/lib/slots";
 import { CalendarPlus } from "lucide-react";
+import { PreconsultForm } from "@/components/preconsult-form";
 
 export const metadata = { title: "Citas" };
 
@@ -63,11 +64,16 @@ export default async function PatientAppointments() {
   const supabase = await createClient();
   const now = new Date();
   const to = new Date(now.getTime() + 21 * 864e5);
-  const [mine, avail, busy] = await Promise.all([
+  const [mine, avail, busy, pre] = await Promise.all([
     supabase.from("appointments").select("*").eq("patient_id", s.patientId!).order("starts_at", { ascending: false }).limit(20),
     supabase.from("availability").select("*"),
     supabase.rpc("busy_slots", { p_from: now.toISOString(), p_to: to.toISOString() }),
+    supabase.from("preconsult_forms").select("created_at").eq("patient_id", s.patientId!).gte("created_at", new Date(now.getTime() - 10 * 864e5).toISOString()).limit(1).maybeSingle(),
   ]);
+  // Cuestionario previo: se ofrece si hay una cita activa en los próximos 10 días
+  const nextAppt = (mine.data ?? []).filter((a) => ["solicitada", "confirmada"].includes(a.status) && new Date(a.starts_at) > now)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+  const askPre = nextAppt && new Date(nextAppt.starts_at).getTime() - now.getTime() < 10 * 864e5;
   const slots = freeSlots((avail.data ?? []) as Availability[], busy.data ?? []);
   const byDay = new Map<string, typeof slots>();
   for (const sl of slots) {
@@ -88,6 +94,20 @@ export default async function PatientAppointments() {
   return (
     <>
       <PageHeader title="Citas" />
+      {askPre && (
+        <div id="antes" className="mb-4 scroll-mt-20">
+          <Card title="Antes de tu cita">
+            {pre.data ? (
+              <p className="text-sm text-muted">✓ Ya le contaste a tu nutriólogo cómo te fue. Lo revisará antes de tu cita del {fmtDateTime(nextAppt.starts_at)}</p>
+            ) : (
+              <>
+                <p className="mb-4 text-sm text-muted">Toma un minuto: cuéntale a tu nutriólogo cómo te fue. Así la consulta se enfoca en lo que necesitas.</p>
+                <PreconsultForm />
+              </>
+            )}
+          </Card>
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Agendar">
           {slots.length ? (
