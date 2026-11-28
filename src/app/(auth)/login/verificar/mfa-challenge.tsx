@@ -5,7 +5,7 @@ import { Alert, Button, Field, Input } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import { signOut } from "../../actions";
 
-export function MfaChallenge() {
+export function MfaChallenge({ next = "/" }: { next?: string }) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +19,7 @@ export function MfaChallenge() {
     if (!factor) return setError("No encontramos tu método de verificación. Vuelve a iniciar sesión.");
     const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.trim() });
     if (error) return setError("Código incorrecto o caducado. Revisa la hora de tu teléfono e intenta de nuevo.");
-    router.replace("/");
+    router.replace(next);
     router.refresh();
   });
 

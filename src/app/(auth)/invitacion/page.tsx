@@ -7,12 +7,25 @@ import { clinicPrivacy } from "@/lib/clinic-privacy";
 import { ageFrom } from "@/lib/legal";
 import { createClient, getSession } from "@/lib/supabase/server";
 import { setPassword } from "../actions";
+import { MfaChallenge } from "../login/verificar/mfa-challenge";
 
 export const metadata = { title: "Activa tu cuenta", robots: { index: false } };
 
 export default async function InvitationPage() {
   const s = await getSession();
   if (!s) redirect("/login?error=enlace");
+  // Con 2FA activo, Supabase exige verificar el código (aal2) antes de cambiar la contraseña.
+  if (s.mfaPending) {
+    return (
+      <div className="grid min-h-screen place-items-center px-4 py-8">
+        <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-6">
+          <h1 className="text-xl font-semibold">Verificación en dos pasos</h1>
+          <p className="mt-1 mb-5 text-sm text-muted">Antes de crear tu nueva contraseña, escribe el código de 6 dígitos de tu app de autenticación.</p>
+          <MfaChallenge next="/invitacion" />
+        </div>
+      </div>
+    );
+  }
   let needsPrivacy = false, minor = false;
   let clinic = null;
   if (s.role === "paciente") {

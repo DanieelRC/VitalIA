@@ -28,6 +28,8 @@ export function authErrorMessage(error: AuthError, where: "login" | "password"):
     case "session_expired":
     case "refresh_token_not_found":
       return "El enlace ya expiró. Pide uno nuevo en «¿Olvidaste tu contraseña?».";
+    case "insufficient_aal":
+      return "Tienes verificación en dos pasos: recarga la página y escribe el código de tu app antes de guardar.";
     case "user_banned":
       return "Esta cuenta está bloqueada. Escribe a soporte.";
     case "email_not_confirmed":
