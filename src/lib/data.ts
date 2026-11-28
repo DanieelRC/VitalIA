@@ -10,7 +10,7 @@ export type Patient = {
   medications: string | null; personal_history: string | null; family_history: string | null; gyneco_history: string | null;
   lifestyle: Record<string, string>; diet_history: string | null; active: boolean; invited_at: string | null;
   privacy_accepted_at: string | null; created_at: string; custom?: Record<string, string>; target_weight_kg?: number | null;
-  food_aversions?: unknown; eval_profile?: string | null; is_demo?: boolean;
+  food_aversions?: unknown; eval_profile?: string | null; is_demo?: boolean; is_case?: boolean;
 };
 export type CustomField = { key: string; label: string; kind: "texto" | "numero" | "si_no" | "lista"; options: string[] };
 
@@ -65,4 +65,12 @@ export const getClinicSpecialties = cache(async (): Promise<string[] | null> => 
   const supabase = await createClient();
   const { data } = await supabase.from("clinic_settings").select("specialties").maybeSingle();
   return (data?.specialties as string[] | null) ?? null;
+});
+
+export type ClinicKind = { kind: "consultorio" | "estudiante"; student_status: "pendiente" | "verificada" | "rechazada" | null; student_verified_until: string | null };
+/** Tipo de cuenta del consultorio actual (profesional o estudiante) y su verificación. */
+export const getClinicKind = cache(async (): Promise<ClinicKind> => {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("my_clinic_kind");
+  return (data as ClinicKind | null) ?? { kind: "consultorio", student_status: null, student_verified_until: null };
 });

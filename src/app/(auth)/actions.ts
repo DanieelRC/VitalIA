@@ -90,6 +90,45 @@ export async function signUp(_: FormState, fd: FormData): Promise<FormState> {
   redirect(`/registro/confirma?correo=${encodeURIComponent(d.email)}`);
 }
 
+/** Cuenta de estudiante: herramientas con casos ficticios; la credencial la verifica el equipo de VitalIA. */
+export async function signUpStudent(_: FormState, fd: FormData): Promise<FormState> {
+  const parsed = z.object({
+    full_name: z.string().trim().min(3, "Escribe tu nombre completo").max(120),
+    school: z.string().trim().min(3, "Escribe tu universidad").max(160),
+    email: z.email("Escribe un correo válido"),
+    password: passwordSchema,
+    terms: z.literal("on", "Debes aceptar los términos"),
+    no_real: z.literal("on", "Confirma que solo usarás casos ficticios"),
+  }).safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  const doc = fd.get("credential");
+  if (!(doc instanceof File) || doc.size === 0) return { error: "Sube tu credencial o comprobante de inscripción vigente." };
+  if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(doc.type) || doc.size > 5e6) return { error: "Credencial en JPG, PNG, WebP o PDF de máximo 5 MB." };
+
+  const admin = createAdminClient();
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const key = sha256(`registro:${ip}`);
+  const { count } = await admin.from("login_attempts").select("id", { count: "exact", head: true }).eq("email_hash", key).gte("created_at", new Date(Date.now() - 3600_000).toISOString());
+  if ((count ?? 0) >= 5) return { error: "Demasiados registros desde esta red. Intenta más tarde." };
+  await admin.from("login_attempts").insert({ email_hash: key });
+
+  const { data: created, error } = await admin.auth.admin.createUser({ email: d.email, password: d.password, email_confirm: false, user_metadata: { full_name: d.full_name } });
+  if (error || !created.user) {
+    const taken = /already|registered|exists/i.test(error?.message ?? "");
+    return { error: taken ? "Ya existe una cuenta con ese correo. Inicia sesión o restablece tu contraseña." : "No se pudo crear la cuenta. Revisa la contraseña e intenta de nuevo." };
+  }
+  const { data: clinicId, error: ce } = await admin.rpc("create_clinic", { p_owner: created.user.id, p_name: `Estudio de ${d.full_name}`, p_owner_name: d.full_name, p_plan: "estudiante", p_trial_days: 7 });
+  if (ce) { await admin.auth.admin.deleteUser(created.user.id); return { error: "No se pudo crear la cuenta. Intenta de nuevo." }; }
+  const path = `${clinicId}/credencial-${Date.now()}.${doc.type === "application/pdf" ? "pdf" : doc.type.split("/")[1]}`;
+  await admin.storage.from("student-docs").upload(path, doc, { contentType: doc.type });
+  await admin.from("clinics").update({ kind: "estudiante", student_status: "pendiente", student_school: d.school, student_doc_path: path }).eq("id", clinicId);
+  await recordAcceptance({ userId: created.user.id, document: "aviso_vitalia", clinicId });
+  await recordAcceptance({ userId: created.user.id, document: "terminos", clinicId });
+  await sendConfirmation(d.email, { next: "/consultorio/casos" });
+  redirect(`/registro/confirma?correo=${encodeURIComponent(d.email)}`);
+}
+
 /** Cuenta libre de paciente (sin consultorio): busca nutriólogos, cotiza y envía solicitudes. */
 export async function signUpPatient(_: FormState, fd: FormData): Promise<FormState> {
   const parsed = z.object({

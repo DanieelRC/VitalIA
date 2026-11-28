@@ -10,7 +10,7 @@ export type ClinicBillingUpdate = {
   cancel_at_period_end?: boolean;
 };
 
-const PLAN_CODES = new Set(["p5", "p10", "p20", "pmax"]);
+const PLAN_CODES = new Set(["p5", "p10", "p20", "pmax", "estudiante"]);
 const iso = (s: number | null | undefined) => (s ? new Date(s * 1000).toISOString() : null);
 
 /**

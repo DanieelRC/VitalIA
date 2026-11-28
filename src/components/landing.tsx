@@ -114,6 +114,7 @@ function Hero() {
           <Link href="/nutriologos" className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-field-fg transition-colors hover:bg-white/20">
             ¿Buscas nutriólogo? Encuentra uno cerca de ti <ArrowRight className="size-4" />
           </Link>
+          <p className="mt-3 text-sm text-field-muted">¿Estudias nutrición? <Link href="/registro/estudiante" className="font-semibold text-field-fg underline underline-offset-2">Plan Estudiante a $99/mes</Link> con casos clínicos para practicar.</p>
         </div>
         <CopilotDemo />
       </div>

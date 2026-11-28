@@ -48,7 +48,7 @@ export default async function PatientLayout({ children, params }: { children: Re
           {p.pathologies.map((x) => <Badge key={x} tone="info">{x}</Badge>)}
           {p.allergies.map((x) => <Badge key={x} tone="danger">Alergia: {x}</Badge>)}
           {!p.active && <Badge tone="warn">Inactivo</Badge>}
-          {p.is_demo && <Badge tone="warn">Datos ficticios · no se puede invitar</Badge>}
+          {(p.is_demo || p.is_case) && <Badge tone="warn">{p.is_case ? "Caso clínico ficticio" : "Datos ficticios · no se puede invitar"}</Badge>}
         </div>
       </div>
       <div data-tour="tabs"><Tabs base={`/consultorio/pacientes/${id}`} items={tabs.filter((t) => !t.key || tabVisible(t.key, active)).map(({ href, label }) => ({ href, label }))} /></div>

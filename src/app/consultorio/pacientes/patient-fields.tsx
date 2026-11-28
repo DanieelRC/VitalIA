@@ -3,7 +3,7 @@ import type { CustomField, Patient } from "@/lib/data";
 import { AversionsField } from "@/components/aversions-field";
 import { parseAversions } from "@/lib/aversions";
 
-export function PatientFields({ p, customFields = [] }: { p?: Partial<Patient>; customFields?: CustomField[] }) {
+export function PatientFields({ p, customFields = [], caseMode = false }: { p?: Partial<Patient>; customFields?: CustomField[]; caseMode?: boolean }) {
   const ls = p?.lifestyle ?? {};
   const cv = p?.custom ?? {};
   return (
@@ -11,7 +11,7 @@ export function PatientFields({ p, customFields = [] }: { p?: Partial<Patient>; 
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-2 text-sm font-semibold">Datos generales</legend>
         <Field label="Nombre completo"><Input name="full_name" defaultValue={p?.full_name} required /></Field>
-        <Field label="Correo" hint="Se usa para la invitación y el acceso al portal"><Input name="email" type="email" defaultValue={p?.email} required /></Field>
+        {caseMode ? <input type="hidden" name="email" value={p?.email ?? ""} /> : <Field label="Correo" hint="Se usa para la invitación y el acceso al portal"><Input name="email" type="email" defaultValue={p?.email} required /></Field>}
         <Field label="Teléfono"><Input name="phone" defaultValue={p?.phone ?? ""} /></Field>
         <Field label="Fecha de nacimiento"><Input name="birth_date" type="date" defaultValue={p?.birth_date ?? ""} /></Field>
         <Field label="Sexo">

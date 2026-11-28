@@ -28,6 +28,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ tipo: stri
   if (!session) return new NextResponse("No autorizado", { status: 401 });
   const supabase = await createClient();
   const clinic = await clinicInfo(supabase);
+  // Cuentas de estudiante: todo documento lleva la leyenda de caso ficticio
+  const { data: kind } = await supabase.rpc("my_clinic_kind");
+  if ((kind as { kind?: string } | null)?.kind === "estudiante") clinic.name = `${clinic.name} · Caso clínico ficticio, uso académico`;
   const accent = accentOf(clinic);
   const Heading = ({ children }: { children: React.ReactNode }) => <H2 color={accent}>{children}</H2>;
   let doc: React.ReactElement<DocumentProps>;

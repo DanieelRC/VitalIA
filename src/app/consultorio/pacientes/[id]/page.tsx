@@ -24,13 +24,13 @@ export default async function PatientSummary({ params }: { params: Promise<{ id:
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
       <Card title="Historia clínico-nutricional">
         <ActionForm action={updatePatient.bind(null, id)}>
-          <PatientFields p={p} customFields={customFields} />
+          <PatientFields p={p} customFields={customFields} caseMode={!!p.is_case} />
           <div className="mt-4"><SubmitButton>Guardar</SubmitButton></div>
         </ActionForm>
       </Card>
       <div className="flex flex-col gap-4">
         <Card title="Acceso al portal">
-          {p.is_demo ? (
+          {p.is_demo || p.is_case ? (
             <Alert tone="warn">Paciente de ejemplo con datos ficticios: úsalo para practicar. No tiene portal ni cuenta para el límite de tu plan.</Alert>
           ) : access === "active" ? (
             <Alert tone="primary">Cuenta activa{p.privacy_accepted_at ? ` · aviso de privacidad aceptado ${fmtDate(p.privacy_accepted_at)}` : ""}.</Alert>
