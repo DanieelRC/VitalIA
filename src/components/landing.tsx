@@ -27,6 +27,7 @@ function Nav() {
           <a href="#planes" className="transition-colors hover:text-field-fg">Planes</a>
         </div>
         <div className="flex items-center gap-2">
+          <Link href="/nutriologos" className="hidden h-9 items-center rounded-full px-4 text-sm font-semibold text-field-fg transition-colors hover:bg-white/10 md:inline-flex">Buscar nutriólogo</Link>
           <Link href="/login" className="hidden h-9 items-center rounded-full px-4 text-sm font-semibold text-field-fg transition-colors hover:bg-white/10 sm:inline-flex">Iniciar sesión</Link>
           <Link href="/registro" className="inline-flex h-9 items-center rounded-full bg-[var(--g-cereales)] px-4 text-sm font-semibold text-[#1c1500] transition-[filter,transform] duration-200 hover:brightness-105 active:scale-[0.97]">Prueba gratis</Link>
         </div>
@@ -110,6 +111,9 @@ function Hero() {
             <a href="#copiloto" className={cn(cta, "border border-white/20 text-field-fg hover:bg-white/10")}>Ver cómo funciona</a>
           </div>
           <p className="mt-4 text-sm text-field-muted">Sin tarjeta. Hasta 5 pacientes durante la prueba.</p>
+          <Link href="/nutriologos" className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-field-fg transition-colors hover:bg-white/20">
+            ¿Buscas nutriólogo? Encuentra uno cerca de ti <ArrowRight className="size-4" />
+          </Link>
         </div>
         <CopilotDemo />
       </div>

@@ -13,6 +13,8 @@ const nav = [
   { href: "/consultorio/agenda", label: "Agenda", section: "Consulta", icon: "agenda" },
   { href: "/consultorio/mensajes", label: "Mensajes", section: "Consulta", icon: "messages" },
   { href: "/consultorio/pagos", label: "Pagos", section: "Consulta", icon: "wallet" },
+  { href: "/consultorio/solicitudes", label: "Solicitudes", section: "Directorio", icon: "inbox" },
+  { href: "/consultorio/perfil-publico", label: "Perfil público", section: "Directorio", icon: "store" },
   { href: "/consultorio/formulas", label: "Calculadora y fórmulas", section: "Herramientas", icon: "calc" },
   { href: "/consultorio/asistente", label: "Asistente IA", section: "Herramientas", icon: "bot" },
   { href: "/consultorio/alimentos", label: "Alimentos", section: "Catálogos", icon: "foods" },

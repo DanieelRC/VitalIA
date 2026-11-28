@@ -9,6 +9,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin", label: "Dashboard", icon: "dashboard" },
     { href: "/admin/consultorios", label: "Nutriólogos", section: "Clientes", icon: "clinics" },
     { href: "/admin/pagos", label: "Pagos y facturas", section: "Clientes", icon: "receipt" },
+    { href: "/admin/resenas", label: "Reseñas", section: "Clientes", icon: "inbox" },
     { href: "/admin/configuracion", label: "Facturación y planes", section: "Plataforma", icon: "settings" },
     { href: "/admin/bitacora", label: "Bitácora", section: "Plataforma", icon: "log" },
     ...(s.clinicId && s.role === "nutriologo" ? [{ href: "/consultorio", label: "Ir a mi consultorio", section: "Salir", icon: "home" }] : []),

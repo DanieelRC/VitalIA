@@ -21,7 +21,7 @@ export async function middleware(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
-  const isPrivate = path.startsWith("/consultorio") || path.startsWith("/portal") || path.startsWith("/admin") || path === "/invitacion";
+  const isPrivate = path.startsWith("/consultorio") || path.startsWith("/portal") || path.startsWith("/admin") || path === "/invitacion" || path.startsWith("/mi-cuenta");
 
   if (!user && isPrivate) {
     const url = request.nextUrl.clone();

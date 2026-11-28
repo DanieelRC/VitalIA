@@ -98,6 +98,20 @@ export default function PrivacyPage() {
         forma significativa tus derechos, te lo informaremos de inmediato.
       </p>
 
+      <h2>8 bis. Directorio de nutriólogos y cuentas de paciente</h2>
+      <p>
+        Cuando una persona crea una cuenta de paciente para buscar nutriólogo, {LEGAL.company} es responsable de sus datos de identificación y
+        contacto, y de lo que escriba en sus solicitudes (objetivo, edad, mensaje y, si pide consulta a domicilio, su dirección). Los usamos para
+        enviar la solicitud al nutriólogo que elija, mostrarle el estado de su solicitud y permitirle calificar el servicio. Su ubicación para
+        «cerca de ti» se usa solo en su navegador y, para obtener la zona, se envía redondeada (unos 100 m) al servicio de mapas; no la guardamos.
+        Al aceptar una solicitud, el nutriólogo se vuelve responsable del expediente clínico y recaba el consentimiento con su propio aviso de privacidad.
+      </p>
+      <p>
+        Las reseñas son públicas con el nombre abreviado de quien califica (por ejemplo, «Ana L.») y solo pueden escribirlas pacientes con al menos
+        una consulta completada. El perfil público del nutriólogo (nombre, foto, cédula, especialidades, precios, sedes y zonas) se publica solo cuando
+        él lo activa y lo acepta expresamente.
+      </p>
+
       <h2>9. Cambios a este aviso</h2>
       <p>
         Publicaremos cualquier cambio en esta página con su fecha de actualización y te lo notificaremos por correo o dentro de la plataforma. Si el

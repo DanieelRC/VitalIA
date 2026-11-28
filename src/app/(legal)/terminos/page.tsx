@@ -54,6 +54,14 @@ export default function TermsPage() {
       <h2>5. Uso aceptable</h2>
       <p>No puedes usar VitalIA para fines ilícitos, para cargar información de personas sin su consentimiento, para intentar acceder a datos de otros consultorios, para vulnerar la seguridad de la plataforma ni para revender el servicio sin autorización.</p>
 
+      <h2>5 bis. Directorio, perfil público y reseñas</h2>
+      <p>
+        Si publicas tu perfil, declaras que la información (cédula, especialidades, precios, sedes y zonas) es veraz y la mantienes actualizada.
+        Los precios publicados son orientativos: confirmas el precio final al aceptar cada solicitud y el pago se acuerda directamente contigo.
+        No puedes borrar ni editar reseñas; puedes responderlas en público y reportar las que contengan lenguaje ofensivo o datos personales,
+        que VitalIA revisará. Está prohibido publicar reseñas propias o pedir reseñas a cambio de beneficios.
+      </p>
+
       <h2>6. Planes, prueba y pagos</h2>
       <ul>
         <li>Los planes se distinguen por el número de pacientes activos. Todas las funciones están incluidas en todos los planes, con el tope mensual de uso de IA que indica cada uno.</li>

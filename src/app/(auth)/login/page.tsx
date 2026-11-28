@@ -13,8 +13,8 @@ const HERO = [
   { family: "leguminosas" as const, value: 1.5 }, { family: "aoa" as const, value: 2 }, { family: "leche" as const, value: 1 }, { family: "grasas" as const, value: 1 },
 ];
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
+  const { error, next } = await searchParams;
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
       <aside className="relative hidden overflow-hidden bg-field p-12 text-field-fg lg:flex lg:flex-col lg:justify-between">
@@ -39,6 +39,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           {error === "sin-consultorio" && <div className="mb-4"><Alert tone="warn">Tu cuenta no pertenece a ningún consultorio. <Link href="/registro" className="font-semibold underline">Crea uno</Link> o pide acceso a quien lo administra.</Alert></div>}
           {error === "enlace" && <div className="mb-4"><Alert tone="warn">El enlace no es válido o ya expiró. Pide uno nuevo abajo.</Alert></div>}
           <ActionForm action={signIn} className="flex flex-col gap-4">
+            {next && <input type="hidden" name="next" value={next} />}
             <Field label="Correo"><Input name="email" type="email" autoComplete="email" required /></Field>
             <Field label="Contraseña"><Input name="password" type="password" autoComplete="current-password" required /></Field>
             <SubmitButton pendingText="Entrando…">Entrar</SubmitButton>

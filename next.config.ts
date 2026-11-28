@@ -10,7 +10,7 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${supabase}`,
+  `img-src 'self' data: blob: ${supabase} https://*.tile.openstreetmap.org`,
   "font-src 'self' data:",
   `connect-src 'self' ${supabase} ${supabaseWs}${dev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
   "worker-src 'self'",

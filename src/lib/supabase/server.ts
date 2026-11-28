@@ -83,7 +83,7 @@ export async function requireRole(role: Role): Promise<Session> {
   if (!s) redirect("/login");
   if (s.mfaPending) redirect("/login/verificar");
   if (s.role !== role) redirect(s.role === "nutriologo" ? "/consultorio" : "/portal");
-  if (role === "paciente" && !s.patientId) redirect("/login?error=sin-expediente");
+  if (role === "paciente" && !s.patientId) redirect("/mi-cuenta");
   if (role === "nutriologo" && !s.clinicId) redirect("/login?error=sin-consultorio");
   return s;
 }

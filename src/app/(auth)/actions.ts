@@ -36,7 +36,9 @@ export async function signIn(_: FormState, fd: FormData): Promise<FormState> {
   }
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") redirect("/login/verificar");
-  redirect("/");
+  // Regreso a la página interna desde donde se pidió iniciar sesión (p. ej. el perfil de un nutriólogo)
+  const next = String(fd.get("next") ?? "");
+  redirect(/^\/(?!\/)[\w\-/?=&%.]*$/.test(next) ? next : "/");
 }
 
 /** Alta de un nutriólogo con su consultorio en periodo de prueba (plan Inicio). */
@@ -85,6 +87,36 @@ export async function signUp(_: FormState, fd: FormData): Promise<FormState> {
   await recordAcceptance({ userId: created.user.id, document: "aviso_vitalia", clinicId });
   await recordAcceptance({ userId: created.user.id, document: "terminos", clinicId });
   await sendConfirmation(d.email);
+  redirect(`/registro/confirma?correo=${encodeURIComponent(d.email)}`);
+}
+
+/** Cuenta libre de paciente (sin consultorio): busca nutriólogos, cotiza y envía solicitudes. */
+export async function signUpPatient(_: FormState, fd: FormData): Promise<FormState> {
+  const parsed = z.object({
+    full_name: z.string().trim().min(3, "Escribe tu nombre completo").max(120),
+    email: z.email("Escribe un correo válido"),
+    password: passwordSchema,
+    terms: z.literal("on", "Debes aceptar el aviso de privacidad y los términos"),
+    next: z.string().max(200).optional(),
+  }).safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  const admin = createAdminClient();
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const key = sha256(`registro-paciente:${ip}`);
+  const { count } = await admin.from("login_attempts").select("id", { count: "exact", head: true }).eq("email_hash", key).gte("created_at", new Date(Date.now() - 3600_000).toISOString());
+  if ((count ?? 0) >= 5) return { error: "Demasiados registros desde esta red. Intenta más tarde." };
+  await admin.from("login_attempts").insert({ email_hash: key });
+
+  const { data: created, error } = await admin.auth.admin.createUser({ email: d.email, password: d.password, email_confirm: false, user_metadata: { full_name: d.full_name } });
+  if (error || !created.user) {
+    const taken = /already|registered|exists/i.test(error?.message ?? "");
+    return { error: taken ? "Ya existe una cuenta con ese correo. Inicia sesión o restablece tu contraseña." : "No se pudo crear la cuenta. Revisa la contraseña e intenta de nuevo." };
+  }
+  await recordAcceptance({ userId: created.user.id, document: "aviso_vitalia" });
+  await recordAcceptance({ userId: created.user.id, document: "terminos" });
+  const next = d.next && /^\/nutriologos(\/[a-z0-9-]+)?$/.test(d.next) ? d.next : "/mi-cuenta";
+  await sendConfirmation(d.email, { patient: true, next });
   redirect(`/registro/confirma?correo=${encodeURIComponent(d.email)}`);
 }
 

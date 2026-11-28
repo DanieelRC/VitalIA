@@ -11,8 +11,8 @@ export const LEGAL = {
   company: process.env.LEGAL_COMPANY ?? "[Razón social de VitalIA, pendiente]",
   address: process.env.LEGAL_ADDRESS ?? "[Domicilio fiscal, pendiente]",
   email: process.env.LEGAL_EMAIL ?? "[correo de privacidad, pendiente]",
-  updated: "18 de noviembre de 2026",
-  versions: { aviso_vitalia: "2026-11-18", terminos: "2026-11-18", aviso_paciente: "2026-11-18" },
+  updated: "29 de noviembre de 2026",
+  versions: { aviso_vitalia: "2026-11-29", terminos: "2026-11-29", aviso_paciente: "2026-11-18" },
   /** Proveedores que tratan datos por cuenta de VitalIA (subencargados) */
   processors: [
     { name: "Supabase Inc.", role: "Base de datos, autenticación y almacenamiento de archivos", country: "Estados Unidos" },
@@ -21,6 +21,7 @@ export const LEGAL = {
     { name: "xAI Corp.", role: "Modelo de inteligencia artificial del asistente y del copiloto", country: "Estados Unidos" },
     { name: "Stripe, Inc.", role: "Procesamiento de pagos con tarjeta de la suscripción", country: "Estados Unidos" },
     { name: "Facturapi", role: "Emisión y timbrado de facturas electrónicas (CFDI)", country: "México" },
+    { name: "OpenStreetMap Foundation (Nominatim)", role: "Búsqueda de direcciones y mapas del directorio (solo el texto buscado o un punto redondeado, nunca datos de salud)", country: "Reino Unido" },
   ],
   /** Años de conservación del expediente clínico (NOM-004-SSA3-2012, 5.4) */
   retentionYears: 5,
