@@ -19,8 +19,20 @@ export type NoteDraft = {
   reason?: string; subjective: string; objective: string; assessment: string; plan: string;
   pes: { domain: "ingestion" | "clinico" | "conductual"; problem: string; etiology: string; signs: string }[];
 };
+/**
+ * Acciones del agente del nutriólogo sobre el expediente de un paciente (`paciente` = id). Se proponen en una tarjeta
+ * y solo se ejecutan cuando el nutriólogo pulsa «Confirmar» (con su sesión y RLS).
+ */
+export type AgentAction =
+  | { tipo: "cita"; paciente: string; inicio: string; minutos: number; motivo?: string }
+  | { tipo: "tarea"; paciente: string; titulo: string; detalle?: string; repeticion?: "diaria" | "semanal"; fecha?: string }
+  | { tipo: "suplemento"; paciente: string; suplemento_id: string; dosis?: string; horario?: string; notas?: string }
+  | { tipo: "rutina"; paciente: string; rutina_id?: string; actividad?: string; frecuencia?: string; notas?: string }
+  | { tipo: "medicion"; paciente: string; fecha: string; peso_kg?: number; talla_cm?: number; circunferencias?: Record<string, number>; pliegues?: Record<string, number>; notas?: string }
+  | { tipo: "laboratorio"; paciente: string; fecha: string; valores: Record<string, number>; notas?: string };
 /** Borrador del Copiloto de consulta: no se guarda hasta que el nutriólogo pulsa el botón de la tarjeta. */
-export type CardAction = { tipo: "plan"; plan: PlanDraft } | { tipo: "nota"; nota: NoteDraft } | { tipo: "mensaje"; mensaje: string };
+export type CardAction = { tipo: "plan"; plan: PlanDraft } | { tipo: "nota"; nota: NoteDraft } | { tipo: "mensaje"; mensaje: string } | AgentAction;
+export const isAgentAction = (a: CardAction): a is AgentAction => "paciente" in a;
 export type CalcResult = { titulo: string; datos: string[]; formula?: string[]; resultados: CalcRow[]; avisos?: string[]; texto?: { titulo: string; cuerpo: string }[]; accion?: CardAction };
 
 const SEX = (s: "hombre" | "mujer"): Sex => (s === "hombre" ? "M" : "F");

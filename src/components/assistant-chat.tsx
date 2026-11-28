@@ -73,7 +73,12 @@ export function AssistantChat({ initial, maxChars, suggestions, disclaimer, pati
                 if (p.type === "text") return p.text.trim() ? <div key={i} className="rounded-2xl bg-surface-2 px-3 py-2 text-sm"><Markdown text={p.text} /></div> : null;
                 if (!(p.type as string).startsWith("tool-")) return null;
                 const t = p as { state?: string; output?: unknown };
-                if (t.state === "output-available") return isCalcResult(t.output) ? <CalcCard key={i} card={t.output} patientId={patientId} /> : null;
+                if (t.state === "output-available") {
+                  if (isCalcResult(t.output)) return <CalcCard key={i} card={t.output} patientId={patientId} />;
+                  // Una herramienta que no pudo completar (falta un dato, paciente no encontrado…): se dice, no se oculta
+                  const err = (t.output as { error?: unknown } | null)?.error;
+                  return typeof err === "string" ? <p key={i} className="rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn">{err}</p> : null;
+                }
                 if (t.state === "output-error") return <p key={i} className="text-xs text-warn">No se pudo completar un cálculo.</p>;
                 return <p key={i} className="flex items-center gap-2 text-xs text-muted"><span className="size-2 animate-pulse rounded-full bg-primary" />Trabajando con las fórmulas y el expediente…</p>;
               })}

@@ -50,7 +50,7 @@ export async function addTask(patientId: string, _: FormState, fd: FormData): Pr
   if (error) return { error: error.message };
   notifyPatient(patientId, { title: d.data.repeat ? "Tienes un hábito nuevo" : "Tienes una tarea nueva", body: d.data.repeat ? "Tu nutriólogo te propone un hábito para tu día a día." : "Tu nutriólogo te dejó una tarea en tu portal.", url: "/portal", tag: "tareas" });
   revalidatePath(p(patientId));
-  return { ok: "Tarea agregada. El paciente la ve en su portal." };
+  return { ok: d.data.repeat ? "Hábito agregado. El paciente lo ve en su portal." : "Tarea agregada. El paciente la ve en su portal." };
 }
 
 export async function deleteTask(patientId: string, taskId: string) {

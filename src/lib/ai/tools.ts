@@ -9,6 +9,8 @@ import {
   type CalcResult,
 } from "./calc";
 import { evidenceGuard } from "./evidence";
+import { freeSlots, type Availability } from "@/lib/slots";
+import { CLINIC_TZ, isoToLocal, localToISO, todayLocal } from "@/lib/time";
 import { evolutionCard, patientCard } from "./patient-cards";
 
 const sexo = z.enum(["hombre", "mujer"]).describe("Sexo biológico");
@@ -40,6 +42,7 @@ export function proTools(supabase: SupabaseClient, onCard: (c: CalcResult) => vo
     if (data.length > 1) return { error: `Hay ${data.length} pacientes que coinciden: ${data.map((d) => d.full_name).join(", ")}. Pregunta al nutriólogo a cuál se refiere.` };
     return { id: data[0].id as string };
   };
+  const patientName = async (id: string) => (id === current?.id ? "Paciente en consulta" : ((await supabase.from("patients").select("full_name").eq("id", id).maybeSingle()).data?.full_name as string | undefined) ?? "Paciente");
   const groups = async () => ((await supabase.from("equivalent_groups").select("code, name, subgroup, kcal, protein_g, fat_g, carbs_g").order("sort")).data ?? []) as Group[];
 
   return {
@@ -303,6 +306,157 @@ export function proTools(supabase: SupabaseClient, onCard: (c: CalcResult) => vo
         if ("error" in found) return found;
         const id = found.id;
         return give(await patientCard(supabase, id, id === current?.id));
+      },
+    }),
+
+
+    // ---- Agente: acciones sobre el expediente. Cada una devuelve una tarjeta con «Confirmar»; nada se guarda aquí.
+    agendar_cita: tool({
+      description: "AGENTE. Prepara una cita para un paciente (queda confirmada al pulsar «Confirmar»). Usa la fecha y hora que dijo el nutriólogo; si no la dio, pregúntala. Revisa antes los horarios libres con ver_horarios_libres si el nutriólogo pide 'el próximo hueco'.",
+      inputSchema: z.object({
+        paciente: z.string().min(2).max(80).describe("Nombre o id del paciente; 'actual' en el copiloto"),
+        fecha_hora: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).describe("Hora local del consultorio, formato AAAA-MM-DDTHH:mm"),
+        minutos: z.number().int().min(15).max(240).optional().describe("Duración; 60 si no se dice"),
+        motivo: z.string().max(200).optional(),
+      }),
+      execute: async (p) => {
+        const found = await resolvePatient(p.paciente);
+        if ("error" in found) return found;
+        const start = new Date(localToISO(p.fecha_hora));
+        if (!Number.isFinite(start.getTime()) || start < new Date()) return { error: "Esa fecha ya pasó o no es válida. Pide otra." };
+        const minutos = p.minutos ?? 60;
+        const { data: busy } = await supabase.rpc("busy_slots", { p_from: start.toISOString(), p_to: new Date(start.getTime() + minutos * 60e3).toISOString() });
+        const when = new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, dateStyle: "full", timeStyle: "short" }).format(start);
+        return card({
+          titulo: "Agendar cita", datos: [await patientName(found.id)], resultados: [{ etiqueta: "Fecha", valor: when }, { etiqueta: "Duración", valor: `${minutos} min` }, ...(p.motivo ? [{ etiqueta: "Motivo", valor: p.motivo }] : [])],
+          avisos: busy?.length ? ["Ese horario se empalma con otra cita: elige otro antes de confirmar."] : ["Al confirmar se le avisa al paciente en su teléfono."],
+          accion: { tipo: "cita", paciente: found.id, inicio: p.fecha_hora, minutos, motivo: p.motivo },
+        });
+      },
+    }),
+
+    ver_horarios_libres: tool({
+      description: "AGENTE. Lista los próximos horarios libres de la agenda (según el horario de atención y las citas ocupadas). Úsalo antes de agendar_cita cuando el nutriólogo pida 'el próximo espacio' o 'qué tengo libre'.",
+      inputSchema: z.object({ dias: z.number().int().min(1).max(30).optional().describe("Cuántos días hacia adelante (14 por defecto)") }),
+      execute: async ({ dias }) => {
+        const days = dias ?? 14;
+        const [{ data: avail }, { data: busy }] = await Promise.all([
+          supabase.from("availability").select("weekday, start_time, end_time, slot_minutes"),
+          supabase.rpc("busy_slots", { p_from: new Date().toISOString(), p_to: new Date(Date.now() + days * 864e5).toISOString() }),
+        ]);
+        if (!avail?.length) return { error: "No hay horario de atención configurado en Agenda. Dile al nutriólogo que lo registre." };
+        const slots = freeSlots(avail as Availability[], busy ?? [], days).slice(0, 12);
+        const fmt = (iso: string) => new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+        return card({
+          titulo: "Horarios libres", datos: [`Próximos ${days} días`],
+          resultados: slots.length ? slots.map((s) => ({ etiqueta: fmt(s.start), valor: isoToLocal(new Date(s.start)) })) : [{ etiqueta: "Sin horarios libres", valor: "—" }],
+        });
+      },
+    }),
+
+    crear_tarea: tool({
+      description: "AGENTE. Prepara una tarea o un hábito para el paciente (se ve en su portal). Hábito = se repite cada día o cada semana (p. ej. 'tomar 2 L de agua', 'caminar 20 min'); tarea = una sola vez (p. ej. 'enviar sus laboratorios').",
+      inputSchema: z.object({
+        paciente: z.string().min(2).max(80), titulo: z.string().min(2).max(200), detalle: z.string().max(600).optional(),
+        repeticion: z.enum(["diaria", "semanal"]).optional().describe("Solo para hábitos"), fecha_limite: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      }),
+      execute: async (p) => {
+        const found = await resolvePatient(p.paciente);
+        if ("error" in found) return found;
+        return card({
+          titulo: p.repeticion ? "Nuevo hábito" : "Nueva tarea", datos: [await patientName(found.id)],
+          resultados: [{ etiqueta: p.titulo, valor: p.repeticion ? (p.repeticion === "diaria" ? "cada día" : "cada semana") : p.fecha_limite ? `para el ${p.fecha_limite}` : "una vez", nota: p.detalle }],
+          avisos: ["Al confirmar, el paciente la ve en su portal y recibe un aviso."],
+          accion: { tipo: "tarea", paciente: found.id, titulo: p.titulo, detalle: p.detalle, repeticion: p.repeticion, fecha: p.fecha_limite },
+        });
+      },
+    }),
+
+    indicar_suplemento: tool({
+      description: "AGENTE. Prepara la indicación de un suplemento del catálogo para el paciente, con dosis y horario que diga el nutriólogo. Busca el suplemento por nombre. Muestra contraindicaciones si las hay.",
+      inputSchema: z.object({ paciente: z.string().min(2).max(80), suplemento: z.string().min(2).max(80), dosis: z.string().max(200).optional(), horario: z.string().max(200).optional(), notas: z.string().max(300).optional() }),
+      execute: async (p) => {
+        const found = await resolvePatient(p.paciente);
+        if ("error" in found) return found;
+        const q = p.suplemento.replace(/[%_,()\\]/g, " ").trim();
+        const { data } = await supabase.from("supplements").select("id, name, typical_dose, contraindications").ilike("name", `%${q}%`).limit(5);
+        if (!data?.length) return { error: `No hay "${q}" en el catálogo de suplementos. Pide el nombre exacto o que lo agregue en Suplementos.` };
+        if (data.length > 1 && !data.some((s) => s.name.toLowerCase() === q.toLowerCase())) return { error: `Hay varios: ${data.map((s) => s.name).join(", ")}. Pregunta cuál.` };
+        const s = data.find((x) => x.name.toLowerCase() === q.toLowerCase()) ?? data[0];
+        return card({
+          titulo: `Indicar ${s.name}`, datos: [await patientName(found.id)],
+          resultados: [{ etiqueta: "Dosis", valor: p.dosis ?? s.typical_dose ?? "—", nota: p.dosis ? undefined : "dosis típica del catálogo" }, ...(p.horario ? [{ etiqueta: "Horario", valor: p.horario }] : [])],
+          avisos: s.contraindications ? [`Contraindicaciones: ${s.contraindications}`] : [],
+          accion: { tipo: "suplemento", paciente: found.id, suplemento_id: s.id, dosis: p.dosis ?? s.typical_dose ?? undefined, horario: p.horario, notas: p.notas },
+        });
+      },
+    }),
+
+    asignar_rutina: tool({
+      description: "AGENTE. Prepara la asignación de una rutina del catálogo (por nombre) o de una actividad física libre, con su frecuencia.",
+      inputSchema: z.object({ paciente: z.string().min(2).max(80), rutina: z.string().max(80).optional(), actividad: z.string().max(300).optional().describe("Si no es una rutina del catálogo"), frecuencia: z.string().max(200).optional(), notas: z.string().max(300).optional() }),
+      execute: async (p) => {
+        const found = await resolvePatient(p.paciente);
+        if ("error" in found) return found;
+        if (!p.rutina && !p.actividad) return { error: "Indica la rutina del catálogo o describe la actividad." };
+        let routine: { id: string; name: string } | undefined;
+        if (p.rutina) {
+          const q = p.rutina.replace(/[%_,()\\]/g, " ").trim();
+          const { data } = await supabase.from("routines").select("id, name").ilike("name", `%${q}%`).limit(5);
+          if (!data?.length) return { error: `No hay una rutina "${q}" en el catálogo. Pide el nombre o descríbela como actividad.` };
+          if (data.length > 1) return { error: `Hay varias rutinas: ${data.map((r) => r.name).join(", ")}. Pregunta cuál.` };
+          routine = data[0];
+        }
+        return card({
+          titulo: `Asignar ${routine?.name ?? "actividad física"}`, datos: [await patientName(found.id)],
+          resultados: [...(p.actividad ? [{ etiqueta: "Actividad", valor: p.actividad }] : []), ...(p.frecuencia ? [{ etiqueta: "Frecuencia", valor: p.frecuencia }] : [])],
+          accion: { tipo: "rutina", paciente: found.id, rutina_id: routine?.id, actividad: p.actividad, frecuencia: p.frecuencia, notas: p.notas },
+        });
+      },
+    }),
+
+    guardar_medicion: tool({
+      description: "AGENTE. Prepara el registro de una medición antropométrica que el nutriólogo dictó (peso, talla, circunferencias en cm, pliegues en mm). Al confirmar se guarda y se calculan solos IMC, ICC, ICE, % de grasa, etc. Usa solo cifras dichas por el nutriólogo.",
+      inputSchema: z.object({
+        paciente: z.string().min(2).max(80), fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Hoy si no se dice"),
+        peso_kg: peso.optional(), talla_cm: talla.optional(),
+        circunferencias: z.record(z.enum(["cintura", "cadera", "brazo", "brazo_contraido", "muslo_superior", "muslo", "pantorrilla", "cuello", "muneca"]), z.number().min(5).max(250)).optional(),
+        pliegues: z.record(z.enum(["triceps", "biceps", "subescapular", "suprailiaco", "supraespinal", "abdominal", "muslo", "pecho", "axilar", "pantorrilla"]), mm).optional(),
+        notas: z.string().max(300).optional(),
+      }),
+      execute: async (p) => {
+        const found = await resolvePatient(p.paciente);
+        if ("error" in found) return found;
+        const bad = guard.check({ peso_kg: p.peso_kg, talla_cm: p.talla_cm, ...p.circunferencias, ...p.pliegues });
+        if (bad) return bad;
+        if (!p.peso_kg && !p.talla_cm) return { error: "Para registrar la medición hace falta al menos el peso o la talla." };
+        const rows = [
+          ...(p.peso_kg ? [{ etiqueta: "Peso", valor: `${p.peso_kg} kg` }] : []), ...(p.talla_cm ? [{ etiqueta: "Talla", valor: `${p.talla_cm} cm` }] : []),
+          ...Object.entries(p.circunferencias ?? {}).map(([k, v]) => ({ etiqueta: `Circunferencia ${k}`, valor: `${v} cm` })),
+          ...Object.entries(p.pliegues ?? {}).map(([k, v]) => ({ etiqueta: `Pliegue ${k}`, valor: `${v} mm` })),
+        ];
+        const fecha = p.fecha ?? todayLocal();
+        return card({
+          titulo: "Registrar medición", datos: [await patientName(found.id), fecha], resultados: rows,
+          avisos: ["Al confirmar se guardan en Antropometría y se calculan los indicadores."],
+          accion: { tipo: "medicion", paciente: found.id, fecha, peso_kg: p.peso_kg, talla_cm: p.talla_cm, circunferencias: p.circunferencias, pliegues: p.pliegues, notas: p.notas },
+        });
+      },
+    }),
+
+    capturar_laboratorio: tool({
+      description: `AGENTE. Prepara la captura de resultados de laboratorio dictados por el nutriólogo. Claves válidas: ${LABS.map((l) => `${l.key} (${l.label}, ${l.unit})`).join("; ")}.`,
+      inputSchema: z.object({
+        paciente: z.string().min(2).max(80), fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Fecha de la muestra"),
+        valores: z.record(z.enum(LABS.map((l) => l.key) as [string, ...string[]]), z.number().min(0).max(100000)), notas: z.string().max(300).optional(),
+      }),
+      execute: async (p) => {
+        const found = await resolvePatient(p.paciente);
+        if ("error" in found) return found;
+        const bad = guard.check(p.valores);
+        if (bad) return bad;
+        const res = calcLabs(p.valores);
+        return card({ ...res, titulo: "Capturar laboratorios", datos: [await patientName(found.id), `Muestra del ${p.fecha}`], avisos: [...(res.avisos ?? []), "Al confirmar se guardan en Laboratorios."], accion: { tipo: "laboratorio", paciente: found.id, fecha: p.fecha, valores: p.valores, notas: p.notas } });
       },
     }),
 

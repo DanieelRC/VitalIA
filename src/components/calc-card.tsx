@@ -57,7 +57,7 @@ export function CalcCard({ card, patientId }: { card: CalcResult; patientId?: st
             {card.avisos.map((a, i) => <li key={i} className="flex gap-1.5"><TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />{a}</li>)}
           </ul>
         )}
-        {card.accion && patientId && <CopilotAction patientId={patientId} action={card.accion} />}
+        {card.accion && <CopilotAction patientId={patientId} action={card.accion} />}
       </div>
     </section>
   );
