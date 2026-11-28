@@ -12,7 +12,7 @@ export async function ConsentBanner({ patientId }: { patientId: string | null })
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-info-soft px-3.5 py-2.5 text-sm text-info">
       <span>{data ? "Actualizamos el aviso de privacidad de tu consultorio." : "Confirma el aviso de privacidad de tu consultorio."}</span>
-      <Link href="/portal/mis-datos" className="font-semibold hover:underline">Revisar</Link>
+      <Link href="/portal/mis-datos" className="-my-2 inline-flex min-h-11 items-center font-semibold hover:underline">Revisar</Link>
     </div>
   );
 }

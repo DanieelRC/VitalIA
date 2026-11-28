@@ -68,7 +68,7 @@ export function TodayMeals({ meals: initial, planName, kcal }: { meals: TodayMea
           <h2 className="font-display text-2xl font-bold tracking-tight">{done === 0 ? "Hoy te toca" : done === optimistic.length ? "¡Día completo!" : "Así va tu día"}</h2>
           <p className="mt-0.5 text-sm text-field-muted">{planName} · {Math.round(kcal)} kcal al día</p>
         </div>
-        <Link href="/portal/mi-plan" className="rounded-full bg-field-2 px-4 py-2 text-sm font-semibold transition-colors hover:bg-field-fg hover:text-field">Ver mi plan</Link>
+        <Link href="/portal/mi-plan" className="hidden rounded-full bg-field-2 px-4 py-2 text-sm font-semibold transition-colors hover:bg-field-fg hover:text-field sm:inline-flex">Ver mi plan</Link>
       </div>
 
       {families.length > 0 && (

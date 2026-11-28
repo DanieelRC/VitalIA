@@ -51,7 +51,7 @@ export default async function MyData() {
               </ActionForm>
             )}
             {s.clinicId && (
-              <Link href={`/aviso/${s.clinicId}`} target="_blank" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
+              <Link href={`/aviso/${s.clinicId}`} target="_blank" className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
                 <FileText className="size-4" /> Leer el aviso de privacidad completo
               </Link>
             )}

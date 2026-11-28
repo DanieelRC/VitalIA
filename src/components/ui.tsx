@@ -24,7 +24,8 @@ export function LinkButton({ variant = "secondary", size = "md", className, ...p
   return <Link className={cn(btn.base, btn.size[size], btn.variant[variant], className)} {...p} />;
 }
 
-const field = "w-full rounded-xl border border-border bg-surface px-3 text-sm placeholder:text-muted transition-[border-color,box-shadow] duration-200 hover:border-muted/60 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15";
+// text-base en móvil: iOS hace zoom (y mueve la pantalla) al enfocar campos con letra menor a 16 px
+export const field = "w-full rounded-xl border border-border bg-surface px-3 text-base sm:text-sm placeholder:text-muted transition-[border-color,box-shadow] duration-200 hover:border-muted/60 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15";
 
 export function Input({ className, ...p }: ComponentProps<"input">) {
   return <input className={cn(field, "h-10", className)} {...p} />;

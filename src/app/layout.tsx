@@ -52,6 +52,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // El teclado en Android reduce el área visible (y no la tapa): el campo del chat queda a la vista
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#0f3a28" },
     { media: "(prefers-color-scheme: dark)", color: "#0a1f16" },

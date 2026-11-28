@@ -71,8 +71,11 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   // ---- Macros (deslizadores con candados) ----
   const [ms, setMs] = useState<MacroState>(() => {
     const m0 = initial?.macros, k = Number(initial?.kcal_target) || 0;
-    const fromG = m0 && k ? { protein: pctOf("protein", m0.protein_g, k), fat: pctOf("fat", m0.fat_g, k), carbs: pctOf("carbs", m0.carbs_g, k) } : null;
-    const pct = m0?.mode === "gkg" && fromG ? fromG : { protein: m0?.protein_pct ?? fromG?.protein ?? 20, fat: m0?.fat_pct ?? fromG?.fat ?? 30, carbs: m0?.carbs_pct ?? fromG?.carbs ?? 50 };
+    // Un plan puede venir sin macros (plantilla, copiloto: `{}`): nunca se calcula con valores ausentes (NaN)
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+    const hasG = m0 && k && [m0.protein_g, m0.fat_g, m0.carbs_g].every((g) => num(g) !== undefined);
+    const fromG = hasG ? { protein: pctOf("protein", m0.protein_g, k), fat: pctOf("fat", m0.fat_g, k), carbs: pctOf("carbs", m0.carbs_g, k) } : null;
+    const pct = m0?.mode === "gkg" && fromG ? fromG : { protein: num(m0?.protein_pct) ?? fromG?.protein ?? 20, fat: num(m0?.fat_pct) ?? fromG?.fat ?? 30, carbs: num(m0?.carbs_pct) ?? fromG?.carbs ?? 50 };
     const r = (v: number) => Math.round(v * 10) / 10;
     const l = (m0?.locks ?? {}) as Partial<Record<"protein" | "fat" | "carbs", Lock>>;
     return { pct: { protein: r(pct.protein), fat: r(pct.fat), carbs: r(pct.carbs) }, locks: { protein: l.protein ?? null, fat: l.fat ?? null, carbs: l.carbs ?? null } };
