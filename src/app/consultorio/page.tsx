@@ -7,11 +7,24 @@ import { followUpAlerts, type AlertKind } from "@/lib/alerts";
 import { createClient } from "@/lib/supabase/server";
 import { getSubscription } from "@/lib/plan";
 import { getClinicSpecialties } from "@/lib/data";
+import { Suspense } from "react";
+import { getChecklist, getOnboarding } from "@/lib/onboarding";
+import { OnboardingChecklist } from "@/components/onboarding-checklist";
+import { Tour, type TourStep } from "@/components/tour";
 
 const ALERT_TONE: Record<AlertKind, "danger" | "warn" | "info" | "neutral"> = { alarma: "danger", apego: "warn", inactivo: "neutral", fotos: "info" };
 const ALERT_LABEL: Record<AlertKind, string> = { alarma: "Alarma", apego: "Apego bajo", inactivo: "Sin actividad", fotos: "Por comentar" };
 
 export const metadata = { title: "Inicio" };
+
+const TOUR: TourStep[] = [
+  { title: "Bienvenida a VitalIA", body: "Te muestro en un minuto dónde está cada cosa. Puedes repetir este recorrido desde «¿Cómo funciona?»." },
+  { target: 'a[href="/consultorio/pacientes"]', title: "Pacientes", body: "Cada expediente reúne historia clínica, antropometría, evaluación con todas las fórmulas, plan alimenticio, laboratorios y progreso." },
+  { target: 'a[href="/consultorio/agenda"]', title: "Agenda", body: "Tus citas por día o semana. Los pacientes piden cita en tus horarios libres y tú confirmas." },
+  { target: 'a[href="/consultorio/formulas"]', title: "Calculadora y fórmulas", body: "Más de 60 fórmulas con su procedimiento. Las de tu especialidad aparecen primero." },
+  { target: 'a[href="/consultorio/asistente"]', title: "Asistente IA", body: "Pídele que evalúe a un paciente, proponga un plan o agende una cita; tú confirmas cada acción." },
+  { target: '[data-tour="checklist"]', title: "Primeros pasos", body: "Sigue esta lista. Si quieres practicar, crea el paciente de ejemplo: tiene datos ficticios y no cuenta en tu plan." },
+];
 
 export default async function Dashboard() {
   const supabase = await createClient();
@@ -22,7 +35,7 @@ export default async function Dashboard() {
   const today = new Intl.DateTimeFormat("es-MX", { timeZone: CLINIC_TZ, weekday: "long", day: "numeric", month: "long" }).format(now);
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
   const [patients, appts, unread, usage, settings, pending, alerts, notif, notifImportant] = await Promise.all([
-    supabase.from("patients").select("id", { count: "exact", head: true }).eq("active", true),
+    supabase.from("patients").select("id", { count: "exact", head: true }).eq("active", true).eq("is_demo", false),
     supabase.from("appointments").select("id, starts_at, status, reason, patients(full_name)")
       .gte("starts_at", new Date().toISOString()).neq("status", "cancelada").order("starts_at").limit(8),
     supabase.from("messages").select("patient_id, body, created_at, patients(full_name)")
@@ -34,7 +47,8 @@ export default async function Dashboard() {
     supabase.from("staff_notifications").select("id", { count: "exact", head: true }).is("read_at", null),
     supabase.from("staff_notifications").select("id", { count: "exact", head: true }).is("read_at", null).in("priority", ["urgente", "alta"]),
   ]);
-  const [sub, specialties] = await Promise.all([getSubscription(), getClinicSpecialties()]);
+  const [sub, specialties, onboarding, checklist] = await Promise.all([getSubscription(), getClinicSpecialties(), getOnboarding(), getChecklist()]);
+  const showChecklist = !onboarding.checklist_hidden && checklist.steps.some((x) => !x.done);
   const spent = (usage.data ?? []).reduce((a, r) => a + Number(r.cost_usd), 0);
   const budget = Math.min(Number(settings.data?.monthly_budget_usd ?? 0), sub?.plan.ai_budget_usd ?? Infinity);
   // Mensajes sin leer enviados por pacientes (los del nutriólogo se marcan al abrir el hilo)
@@ -72,7 +86,9 @@ export default async function Dashboard() {
           ))}
         </dl>
       </section>
-      {!specialties?.length && (
+      {showChecklist && <OnboardingChecklist steps={checklist.steps} demoId={checklist.demoId} />}
+      <Suspense><Tour name="inicio" steps={TOUR} seen={!!onboarding.tours?.inicio} /></Suspense>
+      {!showChecklist && !specialties?.length && (
         <Link href="/consultorio/ajustes#especialidad" className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-primary/40 bg-primary-soft px-4 py-3 text-sm transition-colors hover:border-primary">
           <span><strong className="block">Elige tu especialidad</strong><span className="text-muted">Las medidas, fórmulas y el expediente se adaptan: general, deportiva (ISAK), clínica o pediatría/materno.</span></span>
           <SlidersHorizontal className="size-5 shrink-0 text-primary" />

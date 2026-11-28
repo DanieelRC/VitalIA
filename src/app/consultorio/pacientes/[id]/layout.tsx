@@ -1,4 +1,7 @@
+import { Suspense } from "react";
 import { Badge } from "@/components/ui";
+import { Tour, type TourStep } from "@/components/tour";
+import { getOnboarding } from "@/lib/onboarding";
 import { Tabs } from "@/components/tabs";
 import { getClinicSpecialties, getPatient } from "@/lib/data";
 import { activeSpecialties, tabVisible } from "@/lib/specialties";
@@ -22,9 +25,17 @@ const tabs: { href: string; label: string; key?: string }[] = [
   { href: "/pagos", label: "Pagos" },
 ];
 
+const TOUR: TourStep[] = [
+  { target: '[data-tour="tabs"]', title: "El expediente", body: "Todo lo del paciente está en estas pestañas; en el teléfono deslízalas a los lados." },
+  { target: 'a[href$="/antropometria"]', title: "Antropometría", body: "Captura las medidas de tu especialidad (con tomas repetidas ISAK si eres deportivo). Se evalúan al guardar." },
+  { target: 'a[href$="/evaluacion"]', title: "Evaluación completa", body: "Todas las fórmulas que se pueden calcular con el expediente, con su procedimiento e interpretación." },
+  { target: 'a[href$="/plan"]', title: "Plan alimenticio", body: "Requerimientos, macros, equivalentes por tiempo de comida y menú. El paciente lo ve en su portal." },
+  { target: 'a[href$="/copiloto"]', title: "Copiloto", body: "Resumen inteligente del paciente: alertas, apego y sugerencias antes de la consulta." },
+];
+
 export default async function PatientLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [p, specialties] = await Promise.all([getPatient(id), getClinicSpecialties()]);
+  const [p, specialties, onboarding] = await Promise.all([getPatient(id), getClinicSpecialties(), getOnboarding()]);
   const active = activeSpecialties(specialties, p.eval_profile);
   return (
     <>
@@ -37,9 +48,11 @@ export default async function PatientLayout({ children, params }: { children: Re
           {p.pathologies.map((x) => <Badge key={x} tone="info">{x}</Badge>)}
           {p.allergies.map((x) => <Badge key={x} tone="danger">Alergia: {x}</Badge>)}
           {!p.active && <Badge tone="warn">Inactivo</Badge>}
+          {p.is_demo && <Badge tone="warn">Datos ficticios · no se puede invitar</Badge>}
         </div>
       </div>
-      <Tabs base={`/consultorio/pacientes/${id}`} items={tabs.filter((t) => !t.key || tabVisible(t.key, active)).map(({ href, label }) => ({ href, label }))} />
+      <div data-tour="tabs"><Tabs base={`/consultorio/pacientes/${id}`} items={tabs.filter((t) => !t.key || tabVisible(t.key, active)).map(({ href, label }) => ({ href, label }))} /></div>
+      <Suspense><Tour name="expediente" steps={TOUR} seen={!!onboarding.tours?.expediente} /></Suspense>
       {children}
     </>
   );

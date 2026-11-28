@@ -34,7 +34,7 @@ export const getSubscription = cache(async (): Promise<Subscription | null> => {
     supabase.auth.getUser(),
     supabase.from("clinics").select("id, name, owner_id, plan, status, trial_ends_at, current_period_end, cancel_at_period_end, stripe_subscription_id, stripe_customer_id, payment_failed_at, comp_until, ai_budget_override_usd").maybeSingle(),
     supabase.from("plans").select("code, name, max_patients, price_mxn, ai_budget_usd, sort, active").order("sort"),
-    supabase.from("patients").select("id", { count: "exact", head: true }).eq("active", true),
+    supabase.from("patients").select("id", { count: "exact", head: true }).eq("active", true).eq("is_demo", false),
   ]);
   if (!clinic || !plans?.length) return null;
   const list = plans.map((p) => ({ ...p, price_mxn: p.price_mxn == null ? null : Number(p.price_mxn), ai_budget_usd: Number(p.ai_budget_usd) })) as Plan[];

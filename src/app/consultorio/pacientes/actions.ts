@@ -98,8 +98,9 @@ export async function updatePatient(id: string, _: FormState, fd: FormData): Pro
 export async function resendInvite(id: string): Promise<FormState> {
   await requireRole("nutriologo");
   const supabase = await createClient();
-  const { data: p } = await supabase.from("patients").select("email, full_name, user_id").eq("id", id).single();
+  const { data: p } = await supabase.from("patients").select("email, full_name, user_id, is_demo").eq("id", id).single();
   if (!p) return { error: "Paciente no encontrado." };
+  if (p.is_demo) return { error: "El paciente de ejemplo tiene datos ficticios y no se puede invitar al portal." };
   const access = await portalAccess(p.user_id, p.email);
   if (access === "active" || access === "foreign") return { error: ACCESS_ERROR[access] };
   if (access === "pending") {
@@ -122,8 +123,9 @@ export async function resendInvite(id: string): Promise<FormState> {
 export async function createInviteLink(id: string): Promise<{ link?: string; error?: string }> {
   await requireRole("nutriologo");
   const supabase = await createClient();
-  const { data: p } = await supabase.from("patients").select("email, full_name, user_id").eq("id", id).single();
+  const { data: p } = await supabase.from("patients").select("email, full_name, user_id, is_demo").eq("id", id).single();
   if (!p) return { error: "Paciente no encontrado." };
+  if (p.is_demo) return { error: "El paciente de ejemplo tiene datos ficticios y no se puede invitar al portal." };
   const site = process.env.NEXT_PUBLIC_SITE_URL;
   if (!site) return { error: "Falta NEXT_PUBLIC_SITE_URL en el servidor." };
 

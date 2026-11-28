@@ -30,7 +30,9 @@ export default async function PatientSummary({ params }: { params: Promise<{ id:
       </Card>
       <div className="flex flex-col gap-4">
         <Card title="Acceso al portal">
-          {access === "active" ? (
+          {p.is_demo ? (
+            <Alert tone="warn">Paciente de ejemplo con datos ficticios: úsalo para practicar. No tiene portal ni cuenta para el límite de tu plan.</Alert>
+          ) : access === "active" ? (
             <Alert tone="primary">Cuenta activa{p.privacy_accepted_at ? ` · aviso de privacidad aceptado ${fmtDate(p.privacy_accepted_at)}` : ""}.</Alert>
           ) : access === "foreign" ? (
             <Alert tone="danger">El correo de este expediente pertenece a otra cuenta. Verifica el correo del paciente.</Alert>
