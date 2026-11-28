@@ -1,15 +1,17 @@
 import { Badge } from "@/components/ui";
 import { Tabs } from "@/components/tabs";
-import { getPatient } from "@/lib/data";
+import { getClinicSpecialties, getPatient } from "@/lib/data";
+import { activeSpecialties, tabVisible } from "@/lib/specialties";
 import { ageFromBirthDate } from "@/lib/nutrition";
 
-const tabs = [
+const tabs: { href: string; label: string; key?: string }[] = [
   { href: "", label: "Resumen" },
   { href: "/copiloto", label: "Copiloto" },
   { href: "/preconsulta", label: "Pre-consulta" },
   { href: "/expediente", label: "Expediente SOAP" },
   { href: "/antropometria", label: "Antropometría" },
   { href: "/evaluacion", label: "Evaluación completa" },
+  { href: "/soporte", label: "Soporte nutricional", key: "soporte" },
   { href: "/plan", label: "Plan alimenticio" },
   { href: "/r24h", label: "Recordatorio 24 h" },
   { href: "/comidas", label: "Comidas" },
@@ -22,7 +24,8 @@ const tabs = [
 
 export default async function PatientLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const p = await getPatient(id);
+  const [p, specialties] = await Promise.all([getPatient(id), getClinicSpecialties()]);
+  const active = activeSpecialties(specialties, p.eval_profile);
   return (
     <>
       <div className="mb-4">
@@ -36,7 +39,7 @@ export default async function PatientLayout({ children, params }: { children: Re
           {!p.active && <Badge tone="warn">Inactivo</Badge>}
         </div>
       </div>
-      <Tabs base={`/consultorio/pacientes/${id}`} items={tabs} />
+      <Tabs base={`/consultorio/pacientes/${id}`} items={tabs.filter((t) => !t.key || tabVisible(t.key, active)).map(({ href, label }) => ({ href, label }))} />
       {children}
     </>
   );

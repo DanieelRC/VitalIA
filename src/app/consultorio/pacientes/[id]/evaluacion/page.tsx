@@ -17,7 +17,7 @@ export default async function Evaluacion({ params, searchParams }: { params: Pro
   const supabase = await createClient();
   const [p, anthro, progress, labs, specialties] = await Promise.all([
     getPatient(id),
-    supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, lengths").eq("patient_id", id).order("measured_at", { ascending: false }).limit(20),
+    supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, lengths").eq("patient_id", id).order("measured_at", { ascending: false }).order("created_at", { ascending: false }).limit(20),
     supabase.from("progress_logs").select("logged_at, weight_kg").eq("patient_id", id).not("weight_kg", "is", null).order("logged_at", { ascending: false }).limit(60),
     supabase.from("lab_results").select("taken_on, values").eq("patient_id", id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
     getClinicSpecialties(),

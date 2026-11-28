@@ -30,7 +30,7 @@ export default async function Antropometria({ params, searchParams }: { params: 
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const supabase = await createClient();
   const [{ data }, patient, specialties] = await Promise.all([
-    supabase.from("anthropometry").select("*").eq("patient_id", id).order("measured_at", { ascending: false }),
+    supabase.from("anthropometry").select("*").eq("patient_id", id).order("measured_at", { ascending: false }).order("created_at", { ascending: false }),
     getPatient(id),
     getClinicSpecialties(),
   ]);
@@ -111,10 +111,10 @@ export default async function Antropometria({ params, searchParams }: { params: 
           {groups.map(({ g, items }) => (
             <fieldset key={g}>
               <legend className="mb-2 text-sm font-semibold">{GROUP_TITLE[g]}</legend>
-              <div className={takes ? "grid gap-x-4 gap-y-2 sm:grid-cols-2" : "grid grid-cols-2 gap-3 sm:grid-cols-5"}>
+              <div className={takes ? "grid gap-x-6 gap-y-2 xl:grid-cols-2" : "grid grid-cols-2 gap-3 sm:grid-cols-5"}>
                 {items.map((m) => takes ? (
                   <div key={m.key} className="grid grid-cols-[minmax(0,1fr)_repeat(3,4.25rem)] items-center gap-1.5">
-                    <label htmlFor={`${g}_${m.key}`} className="truncate text-sm">{m.label}</label>
+                    <label htmlFor={`${g}_${m.key}`} className="text-sm leading-tight">{m.label}</label>
                     <Input id={`${g}_${m.key}`} name={`${g}_${m.key}`} inputMode="decimal" placeholder="1.ª" aria-label={`${m.label}, toma 1`} className="px-2 text-center" />
                     <Input name={`${g}_${m.key}__2`} inputMode="decimal" placeholder="2.ª" aria-label={`${m.label}, toma 2`} className="px-2 text-center" />
                     <Input name={`${g}_${m.key}__3`} inputMode="decimal" placeholder="3.ª" aria-label={`${m.label}, toma 3 (opcional)`} className="px-2 text-center" />

@@ -4,6 +4,7 @@ import { accentOf, Box, Frame, H2, P, Table, type Clinic } from "@/lib/pdf/docum
 import { createClient, getSession } from "@/lib/supabase/server";
 import { ageFromBirthDate, evaluationLabels } from "@/lib/nutrition";
 import type { MealPlan } from "@/lib/data";
+import { ENTERAL_ACCESS, ENTERAL_TYPES, PARENTERAL_ACCESS } from "@/lib/nutrition/support";
 
 export const runtime = "nodejs";
 
@@ -121,6 +122,60 @@ export async function GET(_: Request, { params }: { params: Promise<{ tipo: stri
           rows={[[pay.sessions ? `${pay.concept} (${pay.sessions} sesiones)` : pay.concept, pay.method, money]]} />
         <Heading>Total: {money}</Heading>
         <P muted>Este recibo es un comprobante de pago del consultorio y no sustituye a una factura fiscal (CFDI).</P>
+      </Frame>
+    );
+  } else if (tipo === "soporte") {
+    if (session.role !== "nutriologo") return new NextResponse("No autorizado", { status: 403 });
+    const { data: o } = await supabase.from("nutrition_support_orders").select("*, patients(full_name, birth_date, sex)").eq("id", id).maybeSingle();
+    if (!o) return new NextResponse("No encontrado", { status: 404 });
+    const pt = o.patients as { full_name: string; birth_date: string | null; sex: string | null } | null;
+    const c = o.computed as { enteral: Record<string, unknown> & { steps?: { rate: number }[]; alerts?: { text: string }[] } | null; parenteral: Record<string, unknown> & { alerts?: { text: string }[] } | null };
+    const en = o.enteral as { type: keyof typeof ENTERAL_TYPES; access?: keyof typeof ENTERAL_ACCESS; method: string; hours?: number; feeds?: number } | null;
+    const pn = o.parenteral as { access?: keyof typeof PARENTERAL_ACCESS; hours: number; dextrose: { pct: number; ml: number }; aminoacids: { pct: number; ml: number }; lipids: { pct: number; ml: number } } | null;
+    const g = o.goals as { kcal: number; protein_g: number; fluid_ml: number };
+    filename = `soporte-${(pt?.full_name ?? "paciente").replace(/\s+/g, "-").toLowerCase()}.pdf`;
+    const alerts = [...(c.enteral?.alerts ?? []), ...(c.parenteral?.alerts ?? [])];
+    doc = (
+      <Frame clinic={clinic} title={`Soporte nutricional ${o.route}`} subtitle={`${pt?.full_name ?? ""}${pt?.birth_date ? ` · ${ageFromBirthDate(pt.birth_date)} años` : ""} · desde ${fmt(o.started_on)}`}>
+        <Heading>Metas</Heading>
+        <Table head={["Peso de cálculo", "Energía", "Proteína", "Líquidos"]} widths={[1, 1, 1, 1]} rows={[[`${o.weight_kg} kg`, `${g.kcal} kcal`, `${g.protein_g} g`, `${g.fluid_ml} mL`]]} />
+        {en && c.enteral && (
+          <>
+            <Heading>Nutrición enteral</Heading>
+            <Table head={["Indicación", "Valor"]} widths={[1.2, 2]} rows={[
+              ["Fórmula", ENTERAL_TYPES[en.type]?.label ?? en.type],
+              ["Acceso", en.access ? ENTERAL_ACCESS[en.access] : "—"],
+              ["Método", en.method === "continua" ? `Infusión continua ${en.hours ?? 24} h` : `${en.method} · ${en.feeds} tomas`],
+              ["Volumen total", `${c.enteral.volume_ml} mL/día`],
+              [c.enteral.rate_ml_h != null ? "Velocidad meta" : "Volumen por toma", c.enteral.rate_ml_h != null ? `${c.enteral.rate_ml_h} mL/h` : `${c.enteral.per_feed_ml} mL`],
+              ...(c.enteral.steps && c.enteral.steps.length > 1 ? [["Progresión", c.enteral.steps.map((s) => `${s.rate}`).join(" → ") + " mL/h"]] : []),
+              ["Aporte", `${c.enteral.kcal} kcal · ${c.enteral.protein_g} g proteína`],
+              ["Agua extra (lavados)", `${c.enteral.flush_ml} mL/día`],
+              ...(Number(c.enteral.protein_gap_g) > 0 ? [["Módulo proteico", `${c.enteral.protein_gap_g} g/día`]] : []),
+            ] as string[][]} />
+          </>
+        )}
+        {pn && c.parenteral && (
+          <>
+            <Heading>Nutrición parenteral</Heading>
+            <Table head={["Componente", "Concentración", "Volumen"]} widths={[1.5, 1, 1]} rows={[
+              ["Dextrosa", `${pn.dextrose.pct} %`, `${pn.dextrose.ml} mL`],
+              ["Aminoácidos", `${pn.aminoacids.pct} %`, `${pn.aminoacids.ml} mL`],
+              ["Lípidos", `${pn.lipids.pct} %`, `${pn.lipids.ml} mL`],
+            ]} />
+            <Table head={["Indicador", "Valor"]} widths={[1.2, 2]} rows={[
+              ["Acceso", pn.access ? PARENTERAL_ACCESS[pn.access] : "—"],
+              ["Volumen · velocidad", `${c.parenteral.volume_ml} mL · ${c.parenteral.rate_ml_h} mL/h en ${pn.hours} h`],
+              ["Energía", `${c.parenteral.kcal} kcal (${c.parenteral.npc_kcal} no proteicas)`],
+              ["kcal no proteicas / g N", `${c.parenteral.npc_n_ratio}:1`],
+              ["Velocidad de infusión de glucosa", `${c.parenteral.gir} mg/kg/min`],
+              ["Osmolaridad", `${c.parenteral.osmolarity} mOsm/L`],
+            ] as string[][]} />
+          </>
+        )}
+        {alerts.length > 0 && <Box>{alerts.map((a, i) => <P key={i}>Alerta: {a.text}</P>)}</Box>}
+        {o.notes && <Box><P>{o.notes}</P></Box>}
+        <P muted>Propuesta de cálculo nutricio. Debe validarla el equipo médico tratante antes de su indicación.</P>
       </Frame>
     );
   } else {

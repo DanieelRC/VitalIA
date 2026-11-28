@@ -16,7 +16,7 @@ type Out = Promise<CalcResult | { error: string }>;
 export async function patientCard(supabase: SupabaseClient, id: string, anon = false): Out {
   const [p, a, plan, labs, prog, pre] = await Promise.all([
     supabase.from("patients").select("full_name, birth_date, sex, goal, pathologies, allergies, target_weight_kg, food_aversions, lifestyle").eq("id", id).maybeSingle(),
-    supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, lengths, results").eq("patient_id", id).order("measured_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, lengths, results").eq("patient_id", id).order("measured_at", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("meal_plans").select("name, kcal_target, macros, meals").eq("patient_id", id).eq("status", "activo").maybeSingle(),
     supabase.from("lab_results").select("taken_on, values").eq("patient_id", id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("progress_logs").select("logged_at, weight_kg, waist_cm, adherence").eq("patient_id", id).order("logged_at", { ascending: false }).limit(5),

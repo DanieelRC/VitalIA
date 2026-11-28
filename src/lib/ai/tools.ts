@@ -1,4 +1,5 @@
 import "server-only";
+import { ENTERAL_TYPES, enteral, parenteral, parenteralFromGoals, suggestGoals, type EnteralInput, type EnteralType, type ParenteralInput } from "@/lib/nutrition/support";
 import { tool } from "ai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -279,6 +280,57 @@ export function proTools(supabase: SupabaseClient, onCard: (c: CalcResult) => vo
       },
     }),
 
+    calcular_soporte_nutricional: tool({
+      description: "Calcula nutrición enteral (polimérica, oligomérica, monomérica o especializada) o parenteral: volumen, velocidad, progresión, agua libre, módulo proteico, VIG, osmolaridad y alertas de seguridad. Es propuesta de cálculo; la orden se guarda en la pestaña Soporte nutricional del paciente.",
+      inputSchema: z.object({
+        via: z.enum(["enteral", "parenteral"]), peso_kg: peso,
+        kcal_kg: z.number().min(10).max(45).default(25), proteina_g_kg: z.number().min(0.5).max(3).default(1.3), liquidos_ml_kg: z.number().min(15).max(50).default(30),
+        formula: z.enum(Object.keys(ENTERAL_TYPES) as [EnteralType, ...EnteralType[]]).optional().describe("Tipo de fórmula enteral"),
+        metodo: z.enum(["continua", "intermitente", "bolo"]).optional(), horas: z.number().min(1).max(24).optional(), tomas: z.number().int().min(1).max(12).optional(),
+        acceso: z.enum(["sng", "sny", "gastrostomia", "yeyunostomia", "oral", "cvc", "picc", "periferica"]).optional(),
+      }),
+      execute: async (p) => {
+        const bad = guard.check({ peso_kg: p.peso_kg });
+        if (bad) return bad;
+        const goals = suggestGoals(p.peso_kg, { kcalPerKg: p.kcal_kg, proteinPerKg: p.proteina_g_kg, fluidPerKg: p.liquidos_ml_kg });
+        const datos = [`Peso: ${p.peso_kg} kg`, `Meta: ${goals.kcal} kcal · ${goals.protein_g} g proteína · ${goals.fluid_ml} mL`];
+        if (p.via === "enteral") {
+          const type = p.formula ?? "polimerica_estandar";
+          const e = enteral({ weightKg: p.peso_kg, goals, type, method: p.metodo ?? "continua", hours: p.horas, feeds: p.tomas, access: (["sng", "sny", "gastrostomia", "yeyunostomia", "oral"].includes(p.acceso ?? "") ? p.acceso : undefined) as EnteralInput["access"] });
+          return card({
+            titulo: `Nutrición enteral · ${ENTERAL_TYPES[type].label}`, datos: [...datos, `Fórmula: ${e.kcalPerMl} kcal/mL, ${e.proteinGPerL} g proteína/L`],
+            formula: ["Volumen = kcal meta ÷ kcal/mL; velocidad = volumen ÷ horas; agua libre = volumen × fracción de agua", "ASPEN/ESPEN"],
+            resultados: [
+              { etiqueta: "Volumen total", valor: `${e.volume_ml} mL/día` },
+              e.rate_ml_h != null ? { etiqueta: "Velocidad meta", valor: `${e.rate_ml_h} mL/h` } : { etiqueta: "Por toma", valor: `${e.per_feed_ml} mL` },
+              ...(e.steps.length > 1 ? [{ etiqueta: "Progresión", valor: e.steps.map((s) => s.rate).join(" → ") + " mL/h" }] : []),
+              { etiqueta: "Aporte", valor: `${e.kcal} kcal · ${e.protein_g} g proteína` },
+              { etiqueta: "Agua extra (lavados)", valor: `${e.flush_ml} mL/día` },
+              ...(e.protein_gap_g > 0 ? [{ etiqueta: "Módulo proteico", valor: `${e.protein_gap_g} g/día` }] : []),
+            ],
+            avisos: [...e.alerts.map((a) => a.text), "Propuesta de cálculo: valídala con el equipo médico tratante."],
+          });
+        }
+        const v = parenteralFromGoals(goals);
+        const pn = parenteral({ weightKg: p.peso_kg, hours: p.horas ?? 24, access: (["cvc", "picc", "periferica"].includes(p.acceso ?? "") ? p.acceso : "cvc") as ParenteralInput["access"], ...v });
+        return card({
+          titulo: "Nutrición parenteral", datos,
+          formula: ["Dextrosa 3.4 kcal/g · aminoácidos 4 kcal/g · lípidos 20 % 2 kcal/mL; VIG = g dextrosa × 1000 ÷ kg ÷ min", "ASPEN/ESPEN"],
+          resultados: [
+            { etiqueta: "Dextrosa 50 %", valor: `${v.dextrose.ml} mL (${pn.dextrose_g} g)` },
+            { etiqueta: "Aminoácidos 10 %", valor: `${v.aminoacids.ml} mL (${pn.aminoacids_g} g)` },
+            { etiqueta: "Lípidos 20 %", valor: `${v.lipids.ml} mL (${pn.lipids_g} g)` },
+            { etiqueta: "Volumen · velocidad", valor: `${pn.volume_ml} mL · ${pn.rate_ml_h} mL/h` },
+            { etiqueta: "Energía", valor: `${pn.kcal} kcal (${pn.kcal_per_kg} kcal/kg)` },
+            { etiqueta: "VIG", valor: `${pn.gir} mg/kg/min`, estado: pn.gir > 5 ? "alto" : pn.gir > 4 ? "limite" : "normal" },
+            { etiqueta: "Osmolaridad", valor: `${pn.osmolarity} mOsm/L`, estado: pn.osmolarity > 900 ? "alto" : "normal" },
+            { etiqueta: "kcal no proteicas / g N", valor: `${pn.npc_n_ratio}:1` },
+          ],
+          avisos: [...pn.alerts.map((a) => a.text), "Agrega electrolitos, vitaminas y oligoelementos según el caso. Propuesta de cálculo: valídala con el equipo médico tratante."],
+        });
+      },
+    }),
+
     evaluacion_completa: tool({
       description: "Corre TODAS las fórmulas del registro que se pueden calcular con el expediente del paciente (última medición, perfil, peso habitual, laboratorios) y devuelve los resultados con su interpretación. Úsala para 'evalúa a X', para sugerir mejoras al plan o antes de proponer un plan.",
       inputSchema: z.object({ paciente: z.string().min(2).max(80), actividad: z.enum(["sedentaria", "poco", "activa", "muy"]).optional().describe("Nivel de actividad para el GET del IOM") }),
@@ -287,7 +339,7 @@ export function proTools(supabase: SupabaseClient, onCard: (c: CalcResult) => vo
         if ("error" in found) return found;
         const [{ data: p }, { data: an }, { data: lab }] = await Promise.all([
           supabase.from("patients").select("sex, birth_date, lifestyle").eq("id", found.id).maybeSingle(),
-          supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, lengths").eq("patient_id", found.id).order("measured_at", { ascending: false }).limit(12),
+          supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, lengths").eq("patient_id", found.id).order("measured_at", { ascending: false }).order("created_at", { ascending: false }).limit(12),
           supabase.from("lab_results").select("values").eq("patient_id", found.id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
         ]);
         if (!p) return { error: "No encontré al paciente." };

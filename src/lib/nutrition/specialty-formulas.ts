@@ -1,6 +1,7 @@
 // Fórmulas por especialidad (deportiva ISAK, clínica y materno-infantil). Se suman al registro único
 // (`registry.ts`), así que aparecen en la calculadora, la Evaluación completa y el agente.
 import type { Sex } from "./anthropometry";
+import { somatotype, somatotypeLabel } from "./clinical";
 import type { FormulaDef, FormulaResult, InputKey, Tone } from "./registry";
 
 type V = { n: (k: InputKey) => number; s: (k: InputKey) => string; has: (k: InputKey) => boolean; sex: Sex };
@@ -40,27 +41,11 @@ export const PHANTOM: Partial<Record<InputKey, { p: number; s: number; d: number
 
 export const phantomZ = (value: number, talla: number, ph: { p: number; s: number; d: number }) => (value * (PH / talla) ** ph.d - ph.p) / ph.s;
 
-/** Somatotipo antropométrico de Heath-Carter (1990). Diámetros en cm. */
+/** Somatotipo de Heath-Carter: reusa la implementación de `clinical.ts` (brazo y pantorrilla corregidos con pliegue/10). */
 export function heathCarter(x: { talla: number; peso: number; pt: number; pse: number; pspe: number; humero: number; femur: number; brazoContraido: number; pantorrilla: number; pliegPantorrilla: number }) {
-  const X = (x.pt + x.pse + x.pspe) * (PH / x.talla);
-  const endo = -0.7182 + 0.1451 * X - 0.00068 * X ** 2 + 0.0000014 * X ** 3;
-  const meso = 0.858 * x.humero + 0.601 * x.femur + 0.188 * corr(x.brazoContraido, x.pt) + 0.161 * corr(x.pantorrilla, x.pliegPantorrilla) - 0.131 * x.talla + 4.5;
-  const hwr = x.talla / Math.cbrt(x.peso);
-  const ecto = hwr >= 40.75 ? 0.732 * hwr - 28.58 : hwr > 38.25 ? 0.463 * hwr - 17.63 : 0.1;
-  const [e, m, c] = [Math.max(endo, 0.1), Math.max(meso, 0.1), Math.max(ecto, 0.1)];
-  return { endo: r(e), meso: r(m), ecto: r(c), x: r(c - e), y: r(2 * m - (e + c)), hwr: r(hwr, 2) };
+  return somatotype({ heightCm: x.talla, weightKg: x.peso, triceps: x.pt, subscapular: x.pse, supraspinale: x.pspe, calfSkinfold: x.pliegPantorrilla, humerus: x.humero, femur: x.femur, armFlexed: x.brazoContraido, calf: x.pantorrilla });
 }
-
-/** Nombre de la categoría de somatotipo (Carter y Heath, 13 categorías simplificadas). */
-export function somatotypeLabel(e: number, m: number, c: number): string {
-  const close = (a: number, b: number) => Math.abs(a - b) <= 0.5;
-  if (close(e, m) && close(m, c)) return "Central";
-  const noun = { e: "Endomorfo", m: "Mesomorfo", c: "Ectomorfo" } as const;
-  const adj = { e: "endomórfico", m: "mesomórfico", c: "ectomórfico" } as const;
-  const [a, b, z] = (["e", "m", "c"] as const).map((k) => ({ k, v: { e, m, c }[k] })).sort((x, y) => y.v - x.v);
-  if (close(a.v, b.v)) return `${noun[a.k]}-${noun[b.k].toLowerCase()}`;
-  return b.v - z.v > 0.5 ? `${noun[a.k]} ${adj[b.k]}` : `${noun[a.k]} balanceado`;
-}
+export { somatotypeLabel };
 
 /** Fraccionamiento en 5 componentes (Kerr, 1988). Masas en kg. */
 export function kerr5(x: {
@@ -106,8 +91,8 @@ export const SPECIALTY_FORMULAS: FormulaDef[] = [
     compute: (v) => {
       const s = heathCarter({ talla: v.n("talla"), peso: v.n("peso"), pt: v.n("pt"), pse: v.n("pse"), pspe: v.n("pspe"), humero: v.n("humero"), femur: v.n("femur"), brazoContraido: v.n("pb_contraido"), pantorrilla: v.n("pantorrilla"), pliegPantorrilla: v.n("ppa") });
       return {
-        value: s.meso, unit: "", display: `${f(s.endo)} – ${f(s.meso)} – ${f(s.ecto)}`, interpretation: somatotypeLabel(s.endo, s.meso, s.ecto), tone: "normal",
-        formula: `Endo = −0.7182 + 0.1451X − 0.00068X² + 0.0000014X³ (X = Σ3 pliegues × 170.18/talla); Meso = 0.858·húmero + 0.601·fémur + 0.188·brazo corr. + 0.161·pantorrilla corr. − 0.131·talla + 4.5; Ecto por IP = ${f(s.hwr, 2)}`,
+        value: s.meso, unit: "", display: `${f(s.endo)} – ${f(s.meso)} – ${f(s.ecto)}`, interpretation: s.label, tone: "normal",
+        formula: `Endo = −0.7182 + 0.1451X − 0.00068X² + 0.0000014X³ (X = Σ3 pliegues × 170.18/talla); Meso = 0.858·húmero + 0.601·fémur + 0.188·(brazo − PT/10) + 0.161·(pantorrilla − PPa/10) − 0.131·talla + 4.5; Ecto por IP = ${f(s.hwr, 2)}`,
         extra: [{ label: "Somatocarta (X, Y)", value: `(${f(s.x)}, ${f(s.y)})` }, { label: "Índice ponderal", value: f(s.hwr, 2) }],
       };
     },

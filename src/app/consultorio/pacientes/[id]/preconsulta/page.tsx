@@ -23,7 +23,7 @@ export default async function PreConsult({ params }: { params: Promise<{ id: str
 
   const [progress, anthro, recalls, plan, daily, photos, asked, unread, labs, next, pre] = await Promise.all([
     supabase.from("progress_logs").select("logged_at, weight_kg, waist_cm, adherence, exercise_minutes, notes").eq("patient_id", id).gte("logged_at", sinceDay).order("logged_at"),
-    supabase.from("anthropometry").select("measured_at, weight_kg").eq("patient_id", id).order("measured_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("anthropometry").select("measured_at, weight_kg").eq("patient_id", id).order("measured_at", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("recalls_24h").select("recall_date, totals, captured_by").eq("patient_id", id).gte("recall_date", sinceDay).order("recall_date", { ascending: false }),
     supabase.from("meal_plans").select("id, name, kcal_target").eq("patient_id", id).eq("status", "activo").maybeSingle(),
     supabase.from("daily_logs").select("day, water_glasses, satiety, digestion, energy, bristol").eq("patient_id", id).gte("day", sinceDay),
