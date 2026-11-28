@@ -5,6 +5,7 @@ import { ProgressChart } from "@/components/progress-chart";
 import { Card, Empty, Field, fmtDate, Input, PageHeader, Select, Table, Td, Textarea } from "@/components/ui";
 import { createClient, requireRole } from "@/lib/supabase/server";
 import { todayLocal } from "@/lib/time";
+import { saveDayProgress } from "@/lib/progress";
 
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
@@ -24,7 +25,7 @@ async function addLog(_: FormState, fd: FormData): Promise<FormState> {
   if (!d.success) return { error: "Revisa los valores." };
   if (!d.data.weight_kg && !d.data.waist_cm && !d.data.adherence && !d.data.notes) return { error: "Registra al menos un dato." };
   const supabase = await createClient();
-  const { error } = await supabase.from("progress_logs").insert({ ...d.data, notes: d.data.notes || null, patient_id: s.patientId });
+  const { error } = await saveDayProgress(supabase, s.patientId!, { ...d.data, notes: d.data.notes || null });
   if (error) return { error: error.message };
   revalidatePath("/portal/progreso");
   return { ok: "¡Registro guardado!" };

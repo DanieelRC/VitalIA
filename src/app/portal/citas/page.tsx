@@ -4,6 +4,7 @@ import { ActionForm, ConfirmButton, SubmitButton, type FormState } from "@/compo
 import { Badge, Card, Empty, Field, fmtDate, fmtDateTime, Input, PageHeader, Select } from "@/components/ui";
 import { createClient, requireRole } from "@/lib/supabase/server";
 import { freeSlots, type Availability } from "@/lib/slots";
+import { CalendarPlus } from "lucide-react";
 
 export const metadata = { title: "Citas" };
 
@@ -31,6 +32,24 @@ async function book(_: FormState, fd: FormData): Promise<FormState> {
   return { ok: "Cita solicitada. Tu nutriólogo la confirmará." };
 }
 
+async function reschedule(id: string, _: FormState, fd: FormData): Promise<FormState> {
+  "use server";
+  await requireRole("paciente");
+  const slot = z.string().regex(/^\d{4}-.+\|.+$/).safeParse(fd.get("slot"));
+  if (!slot.success) return { error: "Elige el nuevo horario." };
+  const [starts_at, ends_at] = slot.data.split("|");
+  const supabase = await createClient();
+  const { data: avail } = await supabase.from("availability").select("*");
+  const { data: busy } = await supabase.rpc("busy_slots", { p_from: starts_at, p_to: ends_at });
+  const ok = freeSlots((avail ?? []) as Availability[], busy ?? [], 60).some((x) => x.start === new Date(starts_at).toISOString() && x.end === new Date(ends_at).toISOString());
+  if (!ok) return { error: "Ese horario ya no está disponible." };
+  const { data, error } = await supabase.rpc("reschedule_my_appointment", { p_id: id, p_starts: starts_at, p_ends: ends_at });
+  if (error) return { error: error.code === "23P01" ? "Ese horario acaba de ocuparse." : "No se pudo cambiar la cita." };
+  if (!data) return { error: "Esta cita ya no se puede cambiar." };
+  revalidatePath("/portal/citas");
+  return { ok: "Listo. Tu nutriólogo confirmará el nuevo horario." };
+}
+
 async function cancel(id: string) {
   "use server";
   await requireRole("paciente");
@@ -55,6 +74,16 @@ export default async function PatientAppointments() {
     const k = fmtDate(sl.start, { weekday: "long", day: "numeric", month: "long" });
     byDay.set(k, [...(byDay.get(k) ?? []), sl]);
   }
+  const slotSelect = (
+    <Select name="slot" required defaultValue="">
+      <option value="" disabled>Elige…</option>
+      {[...byDay].map(([day, list]) => (
+        <optgroup key={day} label={day}>
+          {list.map((sl) => <option key={sl.start} value={`${sl.start}|${sl.end}`}>{fmtDate(sl.start, { timeStyle: "short" })}</option>)}
+        </optgroup>
+      ))}
+    </Select>
+  );
 
   return (
     <>
@@ -63,16 +92,7 @@ export default async function PatientAppointments() {
         <Card title="Agendar">
           {slots.length ? (
             <ActionForm action={book} className="grid gap-3">
-              <Field label="Horario disponible">
-                <Select name="slot" required defaultValue="">
-                  <option value="" disabled>Elige…</option>
-                  {[...byDay].map(([day, list]) => (
-                    <optgroup key={day} label={day}>
-                      {list.map((sl) => <option key={sl.start} value={`${sl.start}|${sl.end}`}>{fmtDate(sl.start, { timeStyle: "short" })}</option>)}
-                    </optgroup>
-                  ))}
-                </Select>
-              </Field>
+              <Field label="Horario disponible">{slotSelect}</Field>
               <Field label="Motivo (opcional)"><Input name="reason" placeholder="Seguimiento, dudas del plan…" /></Field>
               <div><SubmitButton>Solicitar cita</SubmitButton></div>
             </ActionForm>
@@ -82,10 +102,26 @@ export default async function PatientAppointments() {
           {mine.data?.length ? (
             <ul className="divide-y divide-border text-sm">
               {mine.data.map((a) => (
-                <li key={a.id} className="flex items-center justify-between gap-2 py-2">
-                  <span>{fmtDateTime(a.starts_at)} <Badge tone={a.status === "confirmada" ? "primary" : a.status === "solicitada" ? "warn" : "neutral"}>{a.status}</Badge></span>
-                  {["solicitada", "confirmada"].includes(a.status) && new Date(a.starts_at) > now && (
-                    <form action={cancel.bind(null, a.id)}><ConfirmButton message="¿Cancelar la cita?">Cancelar</ConfirmButton></form>
+                <li key={a.id} className="py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{fmtDateTime(a.starts_at)} <Badge tone={a.status === "confirmada" ? "primary" : a.status === "solicitada" ? "warn" : "neutral"}>{a.status}</Badge></span>
+                    {["solicitada", "confirmada"].includes(a.status) && new Date(a.starts_at) > now && (
+                      <div className="flex items-center gap-1">
+                        <a href={`/api/citas/${a.id}/ics`} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-primary hover:bg-primary-soft">
+                          <CalendarPlus className="size-4" /> Calendario
+                        </a>
+                        <form action={cancel.bind(null, a.id)}><ConfirmButton message="¿Cancelar la cita?">Cancelar</ConfirmButton></form>
+                      </div>
+                    )}
+                  </div>
+                  {["solicitada", "confirmada"].includes(a.status) && new Date(a.starts_at) > now && slots.length > 0 && (
+                    <details className="mt-1.5">
+                      <summary className="inline-flex min-h-10 cursor-pointer items-center text-xs font-semibold text-muted hover:text-text">Cambiar horario</summary>
+                      <ActionForm action={reschedule.bind(null, a.id)} className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                        <Field label="Nuevo horario">{slotSelect}</Field>
+                        <SubmitButton>Cambiar</SubmitButton>
+                      </ActionForm>
+                    </details>
                   )}
                 </li>
               ))}

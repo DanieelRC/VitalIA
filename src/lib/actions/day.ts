@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient, requireRole } from "@/lib/supabase/server";
 import { todayLocal } from "@/lib/time";
+import { saveDayProgress } from "@/lib/progress";
 
 const patch = z.object({
   water_glasses: z.number().int().min(0).max(30).optional(),
@@ -58,7 +59,7 @@ export async function quickWeight(kg: number): Promise<{ ok?: true; error?: stri
   const s = await requireRole("paciente");
   if (!Number.isFinite(kg) || kg < 20 || kg > 400) return { error: "Revisa el peso." };
   const supabase = await createClient();
-  const { error } = await supabase.from("progress_logs").insert({ patient_id: s.patientId, logged_at: todayLocal(), weight_kg: Math.round(kg * 10) / 10 });
+  const { error } = await saveDayProgress(supabase, s.patientId!, { logged_at: todayLocal(), weight_kg: Math.round(kg * 10) / 10 });
   if (error) return { error: "No se pudo guardar. Intenta de nuevo." };
   revalidatePath("/portal");
   revalidatePath("/portal/progreso");
