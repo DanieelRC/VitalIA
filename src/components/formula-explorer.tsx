@@ -9,12 +9,18 @@ import { CATEGORY_LABEL, FORMULAS, INPUTS, runFormula, type Category, type Input
  * Todas las fórmulas del registro con un solo formulario: se elige la fórmula, se capturan sus datos y el resultado
  * se calcula al instante. Los datos comunes (sexo, edad, peso, talla…) se conservan al cambiar de fórmula.
  */
-export function FormulaExplorer({ base = {}, suggested = [] }: { base?: Values; suggested?: string[] }) {
+export type ExplorerState = { id?: string; values: Values };
+
+export function FormulaExplorer({ base = {}, suggested = [], state, onState }: { base?: Values; suggested?: string[]; state?: ExplorerState; onState?: (s: ExplorerState) => void }) {
   const [query, setQuery] = useState("");
   const mine = suggested.filter((s) => FORMULAS.some((d) => d.id === s));
   const [cat, setCat] = useState<Category | "todas" | "mine">(mine.length ? "mine" : "todas");
-  const [id, setId] = useState(mine[0] ?? FORMULAS[0].id);
-  const [values, setValues] = useState<Values>({});
+  // Controlado desde la calculadora (para guardar y restaurar) o con estado propio
+  const [own, setOwn] = useState<ExplorerState>({ values: {} });
+  const cur = state ?? own;
+  const id = cur.id ?? mine[0] ?? FORMULAS[0].id, values = cur.values;
+  const emit = (next: ExplorerState) => (onState ? onState(next) : setOwn(next));
+  const setId = (v: string) => emit({ ...cur, id: v });
   const list = useMemo(() => {
     const q = query.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
     return (cat === "mine" ? mine.map((m) => FORMULAS.find((d) => d.id === m)!) : FORMULAS).filter((d) => (cat === "todas" || cat === "mine" || d.category === cat) && (!q || `${d.label} ${d.source}`.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").includes(q)));
@@ -24,7 +30,7 @@ export function FormulaExplorer({ base = {}, suggested = [] }: { base?: Values; 
   const shared = new Set(Object.keys(base));
   const all = { ...base, ...values };
   const res = runFormula(def.id, all);
-  const set = (k: InputKey, v: string) => setValues((cur) => ({ ...cur, [k]: v === "" ? undefined : INPUTS[k].options ? v : Number(v) }));
+  const set = (k: InputKey, v: string) => emit({ ...cur, id, values: { ...values, [k]: v === "" ? undefined : INPUTS[k].options ? v : Number(v) } });
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,20rem)_1fr]">

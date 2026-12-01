@@ -4,6 +4,7 @@ import { Card, LinkButton, PageHeader } from "@/components/ui";
 import { DEFAULT_RANGES, macroPresets, mealDistributionPresets } from "@/lib/nutrition";
 import { createClient, requireRole } from "@/lib/supabase/server";
 import { Calculator } from "./calculator";
+import { SavedCalcs } from "./saved-calcs";
 
 export const metadata = { title: "Calculadora y fórmulas" };
 
@@ -46,26 +47,40 @@ const REF: { title: string; color: string; items: [name: string, formula: string
   ] },
 ];
 
-export default async function Formulas() {
+export default async function Formulas({ searchParams }: { searchParams: Promise<{ calc?: string }> }) {
   await requireRole("nutriologo");
+  const { calc } = await searchParams;
   const supabase = await createClient();
-  const [formulas, factors, presets, specialties] = await Promise.all([
+  const [formulas, factors, presets, specialties, patients, exercises, saved, opened] = await Promise.all([
     supabase.from("custom_formulas").select("id, name, expression").order("name"),
     supabase.from("custom_factors").select("id, kind, label, value").order("value"),
     supabase.from("macro_presets").select("id, name, protein_pct, fat_pct, carbs_pct, note").order("name"),
     getClinicSpecialties(),
+    supabase.from("patients").select("id, full_name").order("full_name").limit(1000),
+    supabase.from("exercises").select("name, muscle_group").neq("type", "aerobico").order("name").limit(500),
+    supabase.from("calculations").select("id, kind, title, note, created_at, patient_id, results").order("created_at", { ascending: false }).limit(60),
+    calc && /^[0-9a-f-]{36}$/.test(calc) ? supabase.from("calculations").select("id, title, patient_id, inputs").eq("id", calc).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const patientList = (patients.data ?? []).map((p) => ({ id: p.id as string, name: p.full_name as string }));
   const R = DEFAULT_RANGES.pct;
   return (
     <>
       <PageHeader title="Calculadora y fórmulas" subtitle="Cálculos rápidos sin abrir un expediente. Cada cifra muestra su fórmula y dónde cae en el rango."
         actions={<LinkButton href="/consultorio/personalizar" size="sm">Mis fórmulas y factores</LinkButton>} />
-      <Calculator config={{
+      <Calculator key={opened.data?.id ?? "nuevo"} config={{
+        patients: patientList,
+        exercises: (exercises.data ?? []) as { name: string; muscle_group: string | null }[],
+        initial: opened.data as { id: string; title: string; patient_id: string | null; inputs: Record<string, unknown> } | null,
         formulas: formulas.data ?? [],
         suggested: suggestedFormulaIds(activeSpecialties(specialties)),
         factors: (factors.data ?? []) as { id: string; kind: "actividad" | "estres"; label: string; value: number }[],
         macroPresets: (presets.data ?? []).map((p) => ({ ...p, protein_pct: Number(p.protein_pct), fat_pct: Number(p.fat_pct), carbs_pct: Number(p.carbs_pct) })),
       }} />
+
+      <SavedCalcs patients={patientList} items={(saved.data ?? []).map((c) => ({
+        id: c.id as string, kind: c.kind as string, title: c.title as string, note: c.note as string | null, created_at: c.created_at as string, patient_id: c.patient_id as string | null,
+        results: ((c.results as { items?: { label: string; value: string }[] })?.items ?? []),
+      }))} />
 
       <h2 className="mb-3 mt-10 font-display text-2xl font-extrabold tracking-tight">Formulario</h2>
       <div className="grid gap-3">

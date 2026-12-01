@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Alert, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import type { Routine } from "@/components/routine-view";
 import { saveRoutine, type RoutineItem } from "../../../catalog-actions";
+import { WEEK_DAYS } from "@/lib/nutrition/strength";
 
 export function RoutineBuilder({ id, initial, exercises }: { id: string | null; initial: Routine | null; exercises: { id: string; name: string; type: string }[] }) {
   const router = useRouter();
@@ -58,10 +59,16 @@ export function RoutineBuilder({ id, initial, exercises }: { id: string | null; 
         </div>
         <div className="flex flex-col gap-2">
           {items.map((it, i) => (
-            <div key={i} className="grid grid-cols-2 gap-2 rounded-lg bg-surface-2 p-2 sm:grid-cols-[1fr_70px_90px_90px_90px_1fr_auto] sm:items-end">
+            <div key={i} className="grid grid-cols-2 gap-2 rounded-lg bg-surface-2 p-2 sm:grid-cols-[1fr_110px_70px_80px_80px_80px_80px_1fr_auto] sm:items-end">
               <Field label="Ejercicio" className="col-span-2 sm:col-span-1"><Input value={it.name} onChange={(e) => upd(i, { name: e.target.value })} /></Field>
+              <Field label="Día">
+                <Select value={it.day ?? ""} onChange={(e) => upd(i, { day: e.target.value === "" ? undefined : Number(e.target.value) })}>
+                  <option value="">Cualquiera</option>{WEEK_DAYS.map((d, n) => <option key={n} value={n}>{d}</option>)}
+                </Select>
+              </Field>
               <Field label="Series"><Input inputMode="numeric" value={it.sets ?? ""} onChange={(e) => upd(i, { sets: numOrUndef(e.target.value) })} /></Field>
               <Field label="Reps"><Input value={it.reps ?? ""} onChange={(e) => upd(i, { reps: e.target.value || undefined })} /></Field>
+              <Field label="Carga (kg)"><Input inputMode="decimal" value={it.load_kg ?? ""} onChange={(e) => upd(i, { load_kg: numOrUndef(e.target.value.replace(",", ".")) })} /></Field>
               <Field label="Desc. (s)"><Input inputMode="numeric" value={it.rest_s ?? ""} onChange={(e) => upd(i, { rest_s: numOrUndef(e.target.value) })} /></Field>
               <Field label="Min"><Input inputMode="numeric" value={it.duration_min ?? ""} onChange={(e) => upd(i, { duration_min: numOrUndef(e.target.value) })} /></Field>
               <Field label="Intensidad"><Input value={it.intensity ?? ""} onChange={(e) => upd(i, { intensity: e.target.value || undefined })} placeholder="RPE 7 / 70% FCmáx" /></Field>

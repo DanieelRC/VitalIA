@@ -16,6 +16,7 @@ import { saveMacroPreset, saveMealPreset } from "@/app/consultorio/personalizar/
 import { savePlan } from "../actions";
 import { aversionHits, checkMenu, type Aversion } from "@/lib/aversions";
 import Link from "next/link";
+import { parseNum } from "@/lib/num";
 
 type Person = { sex: "M" | "F"; age: number; weightKg: number; heightCm: number; leanKg?: number; adjustedKg?: number; missing: boolean };
 type Recipe = { id: string; name: string; meal_time: string; tags: string[]; kcal: number | null; ingredients?: { name?: string }[] | null };
@@ -27,18 +28,18 @@ export type StudioConfig = {
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const plusDays = (iso: string, days: number) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
 const fmtShort = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" });
-const n = (v: string) => (v === "" ? 0 : Number(v.replace(",", ".")));
+const n = parseNum;
 const STRESS = [{ value: 1, label: "Sin estrés (1.0)" }, { value: 1.1, label: "Leve (1.1)" }, { value: 1.2, label: "Cirugía menor (1.2)" }, { value: 1.35, label: "Trauma (1.35)" }, { value: 1.5, label: "Sepsis (1.5)" }];
 
-export function PlanEditor({ patientId, planId, initial, person, groups, recipes, pathologies, aversions = [], config }: {
-  patientId: string; planId: string | null; initial: MealPlan | null; person: Person; groups: Group[]; recipes: Recipe[]; pathologies: string[]; aversions?: Aversion[]; config: StudioConfig;
+export function PlanEditor({ patientId, planId, initial, person, groups, recipes, pathologies, aversions = [], config, energySeed }: {
+  patientId: string; planId: string | null; initial: MealPlan | null; energySeed?: Record<string, number | undefined>; person: Person; groups: Group[]; recipes: Recipe[]; pathologies: string[]; aversions?: Aversion[]; config: StudioConfig;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ tone: "danger" | "primary" | "warn"; text: string } | null>(null);
 
   // ---- Energía ----
-  const e = initial?.energy ?? {};
+  const e = initial?.energy ?? energySeed ?? {};
   const [formula, setFormula] = useState(String(e.formula ?? "mifflin"));
   const [weight, setWeight] = useState(String(e.weight ?? person.weightKg));
   const [height, setHeight] = useState(String(e.height ?? person.heightCm));
@@ -47,7 +48,10 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   const [activity, setActivity] = useState(Number(e.activity ?? 1.375));
   const [stress, setStress] = useState(Number(e.stress ?? 1));
   const [eta, setEta] = useState(Number(e.eta_pct ?? 10));
-  const [adjust, setAdjust] = useState(String(e.adjustment ?? 0));
+  // Ajuste = signo (déficit/superávit) + magnitud: el teclado numérico del celular no tiene «−»
+  const [adjSign, setAdjSign] = useState<1 | -1>(Number(e.adjustment) < 0 ? -1 : 1);
+  const [adjMag, setAdjMag] = useState(String(Math.abs(Number(e.adjustment) || 0)));
+  const adjKcal = adjSign * Math.abs(n(adjMag));
   const [manualKcal, setManualKcal] = useState(e.manual ? String(initial?.kcal_target) : "");
   // Agua prescrita (ml/día). Vacío = sugerencia de 35 ml/kg; el paciente la ve como su meta diaria.
   const [water, setWater] = useState(e.agua_ml ? String(e.agua_ml) : "");
@@ -63,7 +67,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   ];
   const chosen = allGeb.find((f) => f.key === formula) ?? allGeb[1];
   const geb = chosen.v;
-  const toGet = (g: number) => totalEnergy({ geb: g, activity, stress, etaPct: eta, adjustment: n(adjust) });
+  const toGet = (g: number) => totalEnergy({ geb: g, activity, stress, etaPct: eta, adjustment: adjKcal });
   const get = Number.isFinite(geb) ? toGet(geb) : 0;
   const kcal = manualKcal ? n(manualKcal) : get;
   const waterMl = Math.round(Math.min(8000, Math.max(500, n(water) || waterNeeds(n(weight))[1] || 2000)));
@@ -85,7 +89,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   });
   // Si cambia la energía, los macros fijados en gramos conservan sus gramos y el resto se reacomoda
   const [prevKcal, setPrevKcal] = useState(kcal);
-  if (prevKcal !== kcal) {
+  if (!Object.is(prevKcal, kcal)) { // Object.is: NaN no provoca un ciclo infinito de renders
     setPrevKcal(kcal);
     if (kcal > 0 && prevKcal > 0) setMs(rescaleForKcal(ms, prevKcal, kcal));
   }
@@ -138,7 +142,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
     start(async () => {
       const res = await savePlan(patientId, planId, {
         name, status, start_date: startDate || null, end_date: endDate || null,
-        energy: { formula, formula_label: chosen.label, weight: n(weight), height: n(height), age: n(age), lean: n(lean), activity, stress, eta_pct: eta, adjustment: n(adjust), geb: Number.isFinite(geb) ? geb : 0, get, manual: manualKcal ? 1 : 0, agua_ml: waterMl },
+        energy: { formula, formula_label: chosen.label, weight: n(weight), height: n(height), age: n(age), lean: n(lean), activity, stress, eta_pct: eta, adjustment: adjKcal, geb: Number.isFinite(geb) ? geb : 0, get, manual: manualKcal ? 1 : 0, agua_ml: waterMl },
         kcal_target: Math.round(kcal),
         macros: { mode: "porcentaje", protein_pct: ms.pct.protein, fat_pct: ms.pct.fat, carbs_pct: ms.pct.carbs, protein_gkg: md.rows[0].gkg, fat_gkg: md.rows[1].gkg, ...macros, locks: ms.locks },
         meals: meals.map((m) => ({ ...m, equivalents: Object.fromEntries(Object.entries(m.equivalents).filter(([, v]) => v > 0)) })),
@@ -185,16 +189,24 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
                 <NumField label="Factor de estrés" value={stress} step={0.05} min={0.5} max={3} onCommit={setStress} className="w-24 shrink-0 [&_input]:h-10" />
               </div>
             </Field>
-            <Field label="ETA (% del GEB)"><NumField label="Efecto térmico de los alimentos" value={eta} step={1} max={20} suffix="%" onCommit={setEta} className="[&_input]:h-10" /></Field>
-            <Field label="Ajuste (kcal)" hint="−500 déficit · +300 superávit"><Input value={adjust} onChange={(e) => setAdjust(e.target.value)} inputMode="numeric" /></Field>
-            <Field label="Energía manual (kcal)" hint="Sustituye el cálculo" className="col-span-2"><Input value={manualKcal} onChange={(e) => setManualKcal(e.target.value)} inputMode="numeric" placeholder="Opcional" /></Field>
+            <Field label="ETA (% del GEB)" className="col-span-2 sm:col-span-1"><NumField label="Efecto térmico de los alimentos" value={eta} step={1} max={20} suffix="%" onCommit={setEta} className="[&_input]:h-10" /></Field>
+            <Field label="Ajuste (kcal)" hint="Déficit resta · superávit suma" className="col-span-2">
+              <div className="flex gap-1.5">
+                <Select value={adjSign} onChange={(e) => setAdjSign(Number(e.target.value) < 0 ? -1 : 1)} aria-label="Tipo de ajuste" className="max-w-32 shrink-0">
+                  <option value={-1}>Déficit −</option><option value={1}>Superávit +</option>
+                </Select>
+                <Input value={adjMag} inputMode="numeric" className="min-w-0 flex-1" aria-label="Kilocalorías de ajuste" placeholder="0"
+                  onChange={(e) => { const v = e.target.value; if (/^\s*[-−]/.test(v)) { setAdjSign(-1); setAdjMag(v.replace(/^\s*[-−]/, "")); } else setAdjMag(v.replace(/^\s*\+/, "")); }} />
+              </div>
+            </Field>
+            <Field label="Energía manual (kcal)" hint="Sustituye el cálculo" className="col-span-2 sm:col-span-1"><Input value={manualKcal} onChange={(e) => setManualKcal(e.target.value)} inputMode="numeric" placeholder="Opcional" /></Field>
           </div>
 
           <div>
             <div className="rounded-2xl bg-field p-4 text-field-fg">
               <p className="text-xs text-field-muted">{manualKcal ? "Energía manual" : chosen.label}</p>
               <p className="tabular font-display text-4xl font-extrabold tracking-tight">{Math.round(kcal)} <span className="text-base font-semibold text-field-muted">kcal/día</span></p>
-              {!manualKcal && <p className="formula mt-2 text-[13px] text-field-muted">GET = {Number.isFinite(geb) ? geb : "—"} × {activity} × {stress} + {eta} % GEB {n(adjust) ? `${n(adjust) > 0 ? "+" : "−"} ${Math.abs(n(adjust))}` : ""}</p>}
+              {!manualKcal && <p className="formula mt-2 text-[13px] text-field-muted">GET = {Number.isFinite(geb) ? geb : "—"} × {activity} × {stress} + {eta} % GEB {adjKcal ? `${adjKcal > 0 ? "+" : "−"} ${Math.abs(adjKcal)}` : ""}</p>}
               <p className="tabular mt-1 text-xs text-field-muted">{n(weight) > 0 ? `${(kcal / n(weight)).toFixed(1)} kcal/kg` : ""}</p>
             </div>
             <p className="mb-1.5 mt-4 text-xs font-semibold uppercase tracking-wide text-muted">Comparar fórmulas (GEB → GET)</p>

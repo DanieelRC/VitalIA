@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FormulaResultCard } from "@/components/formula-result";
-import { Card, Empty, Field, fmtDate, Input, Select } from "@/components/ui";
+import { Badge, Card, Empty, Field, fmtDate, Input, Select } from "@/components/ui";
+import { KIND_LABEL } from "@/lib/calc-kinds";
 import { getClinicSpecialties, getPatient } from "@/lib/data";
 import { activeSpecialties, extraInputsFor, SPECIALTY_LABEL, suggestedFormulaIds } from "@/lib/specialties";
 import { patientValues } from "@/lib/nutrition/patient-values";
@@ -15,12 +16,13 @@ const BASE_EXTRA: InputKey[] = ["actividad_iom", "enfermedad_aguda", "complexion
 export default async function Evaluacion({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const supabase = await createClient();
-  const [p, anthro, progress, labs, specialties] = await Promise.all([
+  const [p, anthro, progress, labs, specialties, calcs] = await Promise.all([
     getPatient(id),
     supabase.from("anthropometry").select("measured_at, weight_kg, height_cm, circumferences, skinfolds, diameters, bia, lengths").eq("patient_id", id).order("measured_at", { ascending: false }).order("created_at", { ascending: false }).limit(20),
     supabase.from("progress_logs").select("logged_at, weight_kg").eq("patient_id", id).not("weight_kg", "is", null).order("logged_at", { ascending: false }).limit(60),
     supabase.from("lab_results").select("taken_on, values").eq("patient_id", id).order("taken_on", { ascending: false }).limit(1).maybeSingle(),
     getClinicSpecialties(),
+    supabase.from("calculations").select("id, kind, title, note, created_at, results").eq("patient_id", id).order("created_at", { ascending: false }).limit(30),
   ]);
   const active = activeSpecialties(specialties, p.eval_profile);
   const EXTRA = [...new Set([...extraInputsFor(active), ...BASE_EXTRA])].filter((k): k is InputKey => k in INPUTS);
@@ -104,6 +106,28 @@ export default async function Evaluacion({ params, searchParams }: { params: Pro
           </div>
         </Card>
       ))}
+
+      <Card title="Cálculos guardados" actions={<Link href="/consultorio/formulas" className="text-sm font-semibold text-primary">Abrir calculadora</Link>}>
+        {!calcs.data?.length ? <p className="text-sm text-muted">Sin cálculos guardados. En la calculadora elige a este paciente y usa «Guardar».</p> : (
+          <ul className="divide-y divide-border">
+            {calcs.data.map((c) => {
+              const res = ((c.results as { items?: { label: string; value: string }[] })?.items ?? []);
+              return (
+                <li key={c.id} className="py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/consultorio/formulas?calc=${c.id}`} className="font-semibold hover:text-primary">{c.title}</Link>
+                    <Badge tone="info">{KIND_LABEL[c.kind as string] ?? c.kind}</Badge>
+                    <span className="text-xs text-muted">{fmtDate(c.created_at)}</span>
+                    {c.kind === "energia" && <Link href={`/consultorio/pacientes/${id}/plan/nuevo?calc=${c.id}`} className="ml-auto text-xs font-semibold text-primary">Usar en un plan nuevo</Link>}
+                  </div>
+                  {res.length > 0 && <dl className="mt-1 grid gap-x-4 text-xs sm:grid-cols-2">{res.slice(0, 8).map((r) => <div key={r.label} className="flex justify-between gap-2"><dt className="text-muted">{r.label}</dt><dd className="tabular text-right font-medium">{r.value}</dd></div>)}</dl>}
+                  {c.note && <p className="mt-1 text-xs">{c.note}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
 
       {Object.keys(source).length > 0 && (
         <p className="text-xs text-muted">

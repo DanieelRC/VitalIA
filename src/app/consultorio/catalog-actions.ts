@@ -115,7 +115,7 @@ export async function saveExercise(_: FormState, fd: FormData): Promise<FormStat
   return { ok: "Ejercicio agregado." };
 }
 
-export type RoutineItem = { exercise_id?: string; name: string; sets?: number; reps?: string; rest_s?: number; duration_min?: number; intensity?: string };
+export type RoutineItem = { exercise_id?: string; name: string; sets?: number; reps?: string; rest_s?: number; duration_min?: number; intensity?: string; load_kg?: number; day?: number };
 
 export async function saveRoutine(id: string | null, payload: {
   name: string; type: "aerobico" | "anaerobico" | "mixto"; level: string; goal: string; notes: string; items: RoutineItem[];
@@ -127,6 +127,7 @@ export async function saveRoutine(id: string | null, payload: {
     items: z.array(z.object({
       exercise_id: z.string().optional(), name: z.string().min(1).max(200), sets: z.number().optional(), reps: z.string().max(40).optional(),
       rest_s: z.number().optional(), duration_min: z.number().optional(), intensity: z.string().max(100).optional(),
+      load_kg: z.number().min(0).max(1000).optional(), day: z.number().int().min(0).max(6).optional(),
     })).min(1).max(40),
   }).safeParse(payload);
   if (!d.success) return { error: "Revisa la rutina (nombre y al menos un ejercicio)." };

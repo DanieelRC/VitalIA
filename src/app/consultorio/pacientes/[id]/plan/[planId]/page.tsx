@@ -5,8 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { PlanEditor, type StudioConfig } from "./plan-editor";
 import { parseAversions } from "@/lib/aversions";
 
-export default async function PlanPage({ params }: { params: Promise<{ id: string; planId: string }> }) {
-  const { id, planId } = await params;
+export default async function PlanPage({ params, searchParams }: { params: Promise<{ id: string; planId: string }>; searchParams: Promise<{ calc?: string }> }) {
+  const [{ id, planId }, { calc }] = await Promise.all([params, searchParams]);
   const supabase = await createClient();
   const [patient, groups, last, recipes, plan, macroPresets, mealPresets, formulas, factors] = await Promise.all([
     getPatient(id), getGroups(), getLatestAnthropometry(id),
@@ -17,6 +17,11 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
     supabase.from("custom_formulas").select("id, name, expression").order("name"),
     supabase.from("custom_factors").select("id, kind, label, value").order("value"),
   ]);
+  // Plan nuevo a partir de un cálculo de energía guardado en la calculadora
+  const seed = planId === "nuevo" && calc && /^[0-9a-f-]{36}$/.test(calc)
+    ? (await supabase.from("calculations").select("inputs").eq("id", calc).eq("patient_id", id).eq("kind", "energia").maybeSingle()).data?.inputs as Record<string, number> | undefined
+    : undefined;
+  const energySeed = seed ? { weight: seed.w, height: seed.h, age: seed.age, lean: seed.lean || undefined, activity: seed.fa, stress: seed.fe, eta_pct: seed.eta } : undefined;
   if (planId !== "nuevo" && !plan.data) notFound();
 
   const lean = Number(last?.results?.masa_libre_grasa_kg?.value) || undefined;
@@ -25,6 +30,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       patientId={id}
       planId={planId === "nuevo" ? null : planId}
       initial={plan.data as MealPlan | null}
+      energySeed={energySeed}
       person={{
         sex: patient.sex ?? "F",
         age: patient.birth_date ? ageFromBirthDate(patient.birth_date) : 30,

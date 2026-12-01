@@ -1,19 +1,24 @@
 "use client";
-import { useState, type ReactNode } from "react";
-import { Card, Field, Select, cn } from "@/components/ui";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { Alert, Button, Card, Field, Input, Select, cn } from "@/components/ui";
 import {
   activityFactors, adjustedWeight, athleteTargets, ATHLETE_GOALS, basalEnergy, bmi, BMI_SCALE, bodyComposition, bodyFatScale, brozek,
   durninWomersleyDensity, energyFormulas, evaluateFormula, heartRateZones, idealWeight, jacksonPollock3Density, maxHeartRate, metKcal,
-  oneRepMaxBrzycki, oneRepMaxEpley, pregnancyPlan, PREGNANCY_GAIN, siri, somatotype, totalEnergy, TRAINING_LOADS, waistHeightRatio,
+  pregnancyPlan, PREGNANCY_GAIN, siri, somatotype, totalEnergy, TRAINING_LOADS, waistHeightRatio,
   waistHipRatio, waistScale, waterNeeds, whrScale, WHTR_SCALE, type AthleteGoal, type EnergyFormula, type MacroState, type Sex, type TrainingLoad,
+  describeMacros,
 } from "@/lib/nutrition";
+import { FORMULA_BY_ID, FORMULAS, runFormula, type Values } from "@/lib/nutrition/registry";
+import { parseWeek, weekSummary, type StrengthWeek } from "@/lib/nutrition/strength";
+import { StrengthWeekPlanner, type StrengthRecord } from "@/components/strength-week";
+import { loadPatientForCalc, saveCalculation } from "./actions";
 import { Formula, FormulaCard, Frac } from "@/components/formula";
 import { MacroStudio, NumField, type CustomMacroPreset } from "@/components/studio/macro-studio";
-import { FormulaExplorer } from "@/components/formula-explorer";
+import { FormulaExplorer, type ExplorerState } from "@/components/formula-explorer";
 
 const TABS = [
   { key: "manual", label: "Todas las fórmulas" }, { key: "cuerpo", label: "Composición corporal" }, { key: "energia", label: "Energía" }, { key: "macros", label: "Macronutrientes" },
-  { key: "ejercicio", label: "Ejercicio" }, { key: "somatotipo", label: "Somatotipo" }, { key: "embarazo", label: "Embarazo" }, { key: "deporte", label: "Deporte" },
+  { key: "ejercicio", label: "Ejercicio" }, { key: "fuerza", label: "Fuerza" }, { key: "somatotipo", label: "Somatotipo" }, { key: "embarazo", label: "Embarazo" }, { key: "deporte", label: "Deporte" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 export type CalcConfig = {
@@ -22,7 +27,39 @@ export type CalcConfig = {
   macroPresets: CustomMacroPreset[];
   /** Fórmulas del registro sugeridas por la especialidad del consultorio */
   suggested?: string[];
+  patients: { id: string; name: string }[];
+  exercises: { name: string; muscle_group: string | null }[];
+  /** Cálculo guardado que se abre (?calc=…) */
+  initial?: { id: string; title: string; patient_id: string | null; inputs: Record<string, unknown> } | null;
 };
+export type CalcState = {
+  tab: Tab; sex: Sex; w: number; h: number; age: number;
+  waist: number; hip: number; f: { biceps: number; triceps: number; subescapular: number; suprailiaco: number; pecho: number; abdominal: number; muslo: number };
+  lean: number; fa: number; fe: number; eta: number; kcal: number; ms: MacroState;
+  rest: number; met: number; min: number;
+  so: { triceps: number; subscapular: number; supraspinale: number; calfSkinfold: number; humerus: number; femur: number; armFlexed: number; calf: number };
+  preW: number; week: number; nowW: number; load: TrainingLoad; goal: AthleteGoal;
+  explorer: ExplorerState; strength: StrengthWeek;
+};
+const DEFAULT: CalcState = {
+  tab: "manual", sex: "F", w: 70, h: 165, age: 30,
+  waist: 0, hip: 0, f: { biceps: 0, triceps: 0, subescapular: 0, suprailiaco: 0, pecho: 0, abdominal: 0, muslo: 0 },
+  lean: 0, fa: 1.375, fe: 1, eta: 10, kcal: 1800, ms: { pct: { protein: 20, fat: 30, carbs: 50 }, locks: { protein: null, fat: null, carbs: null } },
+  rest: 65, met: 5, min: 30,
+  so: { triceps: 0, subscapular: 0, supraspinale: 0, calfSkinfold: 0, humerus: 0, femur: 0, armFlexed: 0, calf: 0 },
+  preW: 60, week: 20, nowW: 0, load: "moderado", goal: "mantener",
+  explorer: { values: {} }, strength: { items: [] },
+};
+const DRAFT_KEY = "vitalia.calc.draft.v1";
+/** Mezcla un estado guardado (jsonb o borrador) con los valores por defecto, por si le faltan campos. */
+function restore(v: unknown): CalcState {
+  const o = (v && typeof v === "object" ? v : {}) as Partial<CalcState>;
+  return {
+    ...DEFAULT, ...o, f: { ...DEFAULT.f, ...o.f }, so: { ...DEFAULT.so, ...o.so }, ms: o.ms?.pct ? o.ms : DEFAULT.ms,
+    tab: TABS.some((t) => t.key === o.tab) ? (o.tab as Tab) : DEFAULT.tab,
+    explorer: { id: o.explorer?.id, values: (o.explorer?.values ?? {}) as Values }, strength: parseWeek(o.strength),
+  };
+}
 const ZONE_COLORS = ["var(--g-leche)", "var(--g-verduras)", "var(--g-frutas)", "var(--g-cereales)", "var(--g-aoa)"];
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -32,32 +69,79 @@ function Num({ label, value, onChange, unit, step = 1, max, className }: { label
 }
 
 export function Calculator({ config }: { config: CalcConfig }) {
-  const [tab, setTab] = useState<Tab>("manual");
-  // Datos base, compartidos por todas las pestañas
-  const [sex, setSex] = useState<Sex>("F");
-  const [w, setW] = useState(70); const [h, setH] = useState(165); const [age, setAge] = useState(30);
-  // Composición corporal
-  const [waist, setWaist] = useState(0); const [hip, setHip] = useState(0);
-  const [f, setF] = useState({ biceps: 0, triceps: 0, subescapular: 0, suprailiaco: 0, pecho: 0, abdominal: 0, muslo: 0 });
-  // Energía
-  const [lean, setLean] = useState(0); const [fa, setFa] = useState(1.375); const [fe, setFe] = useState(1); const [eta, setEta] = useState(10);
-  // Macros
-  const [kcal, setKcal] = useState(1800);
-  const [ms, setMs] = useState<MacroState>({ pct: { protein: 20, fat: 30, carbs: 50 }, locks: { protein: null, fat: null, carbs: null } });
-  // Ejercicio
-  const [rest, setRest] = useState(65); const [met, setMet] = useState(5); const [min, setMin] = useState(30); const [rmW, setRmW] = useState(60); const [rmR, setRmR] = useState(8);
-  // Somatotipo
-  const [so, setSo] = useState({ triceps: 0, subscapular: 0, supraspinale: 0, calfSkinfold: 0, humerus: 0, femur: 0, armFlexed: 0, calf: 0 });
-  // Embarazo
-  const [preW, setPreW] = useState(60); const [week, setWeek] = useState(20); const [nowW, setNowW] = useState(0);
-  // Deporte
-  const [load, setLoad] = useState<TrainingLoad>("moderado"); const [goal, setGoal] = useState<AthleteGoal>("mantener");
+  const [st, setSt] = useState<CalcState>(() => (config.initial ? restore(config.initial.inputs) : DEFAULT));
+  const up = (patch: Partial<CalcState> | ((s: CalcState) => Partial<CalcState>)) => setSt((s) => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
+  const { tab, sex, w, h, age, waist, hip, f, lean, fa, fe, eta, kcal, ms, rest, met, min, so, preW, week, nowW, load, goal } = st;
+  const setTab = (v: Tab) => up({ tab: v }), setSex = (v: Sex) => up({ sex: v }), setW = (v: number) => up({ w: v }), setH = (v: number) => up({ h: v }), setAge = (v: number) => up({ age: v });
+  const setWaist = (v: number) => up({ waist: v }), setHip = (v: number) => up({ hip: v }), setF = (v: CalcState["f"]) => up({ f: v });
+  const setLean = (v: number) => up({ lean: v }), setFa = (v: number) => up({ fa: v }), setFe = (v: number) => up({ fe: v }), setEta = (v: number) => up({ eta: v });
+  const setKcal = (v: number) => up({ kcal: v }), setMs = (v: MacroState) => up({ ms: v });
+  const setRest = (v: number) => up({ rest: v }), setMet = (v: number) => up({ met: v }), setMin = (v: number) => up({ min: v });
+  const setSo = (v: CalcState["so"]) => up({ so: v }), setPreW = (v: number) => up({ preW: v }), setWeek = (v: number) => up({ week: v }), setNowW = (v: number) => up({ nowW: v });
+  const setLoad = (v: TrainingLoad) => up({ load: v }), setGoal = (v: AthleteGoal) => up({ goal: v });
+
+  // Paciente: precarga datos del expediente y su historial de fuerza
+  const [patientId, setPatientId] = useState<string | null>(config.initial?.patient_id ?? null);
+  const [patientInfo, setPatientInfo] = useState<{ measuredAt: string | null; strength: StrengthRecord[] } | null>(null);
+  const [loading, startLoad] = useTransition();
+  const [loadMsg, setLoadMsg] = useState<string | null>(null);
+  const patient = patientId ? config.patients.find((p) => p.id === patientId) ?? null : null;
+  const fetchPatient = (id: string, apply: boolean) => startLoad(async () => {
+    const r = await loadPatientForCalc(id);
+    if ("error" in r) { setLoadMsg(r.error ?? null); return; }
+    setPatientInfo({ measuredAt: r.measuredAt, strength: r.strength });
+    setLoadMsg(null);
+    if (!apply) return;
+    const v = r.values, nv = (k: string) => (typeof v[k as keyof typeof v] === "number" ? (v[k as keyof typeof v] as number) : undefined);
+    up((s) => ({
+      sex: v.sexo === "M" || v.sexo === "F" ? v.sexo : s.sex, w: nv("peso") ?? s.w, h: nv("talla") ?? s.h, age: nv("edad") ?? s.age, preW: nv("peso") ?? s.preW,
+      waist: nv("cintura") ?? 0, hip: nv("cadera") ?? 0,
+      f: { ...s.f, biceps: nv("pbi") ?? 0, triceps: nv("pt") ?? 0, subescapular: nv("pse") ?? 0, suprailiaco: nv("psi") ?? 0, abdominal: nv("pab") ?? 0, muslo: nv("pmu") ?? 0 },
+      so: { triceps: nv("pt") ?? 0, subscapular: nv("pse") ?? 0, supraspinale: nv("pspe") ?? 0, calfSkinfold: nv("ppa") ?? 0, humerus: nv("humero") ?? 0, femur: nv("femur") ?? 0, armFlexed: nv("pb_contraido") ?? 0, calf: nv("pantorrilla") ?? 0 },
+      explorer: { ...s.explorer, values: Object.fromEntries(Object.entries(v).filter(([k]) => !["sexo", "peso", "talla", "edad"].includes(k))) as Values },
+    }));
+  });
+
+  // Borrador: lo escrito sobrevive al cambiar de página (por pestaña del navegador)
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    if (config.initial) { if (config.initial.patient_id) fetchPatient(config.initial.patient_id, false); return; }
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw) as { st?: unknown; patientId?: string | null };
+      setSt(restore(d.st)); // restaura el borrador al montar
+      if (d.patientId && config.patients.some((p) => p.id === d.patientId)) { setPatientId(d.patientId); fetchPatient(d.patientId, false); }
+    } catch { /* sin almacenamiento disponible */ }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!restored.current || config.initial) return;
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ st, patientId })); } catch { /* sin almacenamiento */ }
+  }, [st, patientId, config.initial]);
 
   const ok = w > 0 && h > 0;
   const m2 = (h / 100) ** 2;
 
   return (
     <div className="grid gap-4">
+      {config.initial && <Alert tone="info">Abriste el cálculo «{config.initial.title}». Los cambios se guardan como un cálculo nuevo; el original no se modifica.</Alert>}
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Paciente" className="min-w-56 flex-1 sm:max-w-sm">
+          <Select value={patientId ?? ""} disabled={loading} aria-label="Paciente" onChange={(e) => {
+            const id = e.target.value || null;
+            setPatientId(id); setPatientInfo(null);
+            if (id) fetchPatient(id, true);
+          }}>
+            <option value="">Sin paciente (cálculo libre)</option>
+            {config.patients.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        </Field>
+        <p className="pb-2 text-xs text-muted" aria-live="polite">
+          {loading ? "Cargando expediente…" : loadMsg ?? (patient ? (patientInfo?.measuredAt ? `Datos de la medición del ${patientInfo.measuredAt}. Puedes cambiarlos.` : "Sin mediciones: captura los datos.") : "Elige un paciente para precargar sus datos y guardar el cálculo en su expediente.")}
+        </p>
+      </div>
       {/* Datos base: siempre visibles */}
       <div className="sticky top-0 z-20 -mx-4 border-b border-border bg-bg/90 px-4 py-3 backdrop-blur sm:top-2 sm:mx-0 sm:rounded-2xl sm:border sm:bg-surface/95 sm:shadow-soft">
         <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
@@ -252,11 +336,8 @@ export function Calculator({ config }: { config: CalcConfig }) {
               <Formula className="mt-2 text-[13px]">kcal = <Frac n={`MET × 3.5 × peso`} d="200" /> × min = <Frac n={`${met} × 3.5 × ${w}`} d="200" /> × {min}</Formula>
               <p className="mt-2 text-xs text-muted">Referencia: caminar 3.5 · trotar 7 · correr 10 · bici moderada 6 · pesas 3.5–6 · nadar 6–8 MET.</p>
             </Card>
-            <Card title="Fuerza máxima estimada (1RM)">
-              <div className="grid grid-cols-2 gap-3"><Num label="Carga" unit="kg" value={rmW} onChange={setRmW} step={2.5} max={500} /><Num label="Repeticiones" value={rmR} onChange={setRmR} max={20} /></div>
-              <p className="tabular mt-3 font-display text-3xl font-extrabold">{oneRepMaxEpley(rmW, rmR)} <span className="text-sm font-semibold text-muted">kg · Epley</span></p>
-              <p className="tabular text-sm text-muted">Brzycki: {oneRepMaxBrzycki(rmW, rmR)} kg</p>
-              <Formula className="mt-2 text-[13px]">1RM = carga × (1 + <Frac n="reps" d="30" />)</Formula>
+            <Card title="Fuerza máxima (1RM)">
+              <p className="text-sm text-muted">Arma la rutina semanal con cargas por ejercicio en la pestaña <button type="button" className="font-semibold text-primary underline" onClick={() => setTab("fuerza")}>Fuerza</button>: calcula la 1RM de cada ejercicio, el volumen por grupo muscular y el progreso.</p>
             </Card>
           </div>
         );
@@ -331,7 +412,8 @@ export function Calculator({ config }: { config: CalcConfig }) {
         );
       })()}
 
-      {tab === "manual" && <FormulaExplorer base={{ sexo: sex, peso: w, talla: h, edad: age }} suggested={config.suggested} />}
+      {tab === "manual" && <FormulaExplorer base={{ sexo: sex, peso: w, talla: h, edad: age }} suggested={config.suggested} state={st.explorer} onState={(v) => up({ explorer: v })} />}
+      {tab === "fuerza" && <StrengthWeekPlanner value={st.strength} onChange={(v) => up({ strength: v })} exercises={config.exercises} history={(patientInfo?.strength ?? []).filter((r) => r.id !== config.initial?.id)} patient={patient} />}
       {tab === "deporte" && (() => {
         const t = athleteTargets(w, load, goal), water = waterNeeds(w);
         const bar = (label: string, r: { gkg: number[]; g: number[] }, max: number, color: string) => (
@@ -365,8 +447,112 @@ export function Calculator({ config }: { config: CalcConfig }) {
           </div>
         );
       })()}
+
+      <SaveBar st={st.explorer.id ? st : { ...st, explorer: { ...st.explorer, id: config.suggested?.find((x) => FORMULA_BY_ID[x]) ?? FORMULAS[0].id } }} patient={patient} customFormulas={config.formulas} onSaved={(rec) => {
+        if (rec && patientInfo) setPatientInfo({ ...patientInfo, strength: [rec, ...patientInfo.strength] });
+      }} />
     </div>
   );
+}
+
+const KIND_OF: Record<Tab, string> = { manual: "formula", cuerpo: "cuerpo", energia: "energia", macros: "macros", ejercicio: "ejercicio", fuerza: "fuerza", somatotipo: "somatotipo", embarazo: "embarazo", deporte: "deporte" };
+
+/** Guardar el cálculo de la pestaña visible, con o sin paciente. */
+function SaveBar({ st, patient, customFormulas, onSaved }: { st: CalcState; patient: { id: string; name: string } | null; customFormulas: CalcConfig["formulas"]; onSaved: (rec: StrengthRecord | null) => void }) {
+  const [title, setTitle] = useState("");
+  const [note, setNote] = useState("");
+  const [msg, setMsg] = useState<{ tone: "primary" | "danger"; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const label = TABS.find((t) => t.key === st.tab)!.label;
+  const fallback = `${st.tab === "manual" ? (FORMULA_BY_ID[st.explorer.id ?? ""]?.label ?? label) : label} · ${new Date().toLocaleDateString("es-MX", { day: "numeric", month: "short" })}`;
+  const results = summarize(st, customFormulas);
+  return (
+    <section className="rounded-2xl border border-border bg-surface-2/60 p-3 sm:p-4" aria-label="Guardar cálculo">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Título" className="min-w-48 flex-1"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={fallback} maxLength={120} /></Field>
+        <Field label="Nota (opcional)" className="min-w-48 flex-[2]"><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="Contexto, decisión clínica…" /></Field>
+        <Button type="button" disabled={pending || !results.length} title={results.length ? undefined : "Captura datos para guardar"} onClick={() => start(async () => {
+          const r = await saveCalculation({ patient_id: patient?.id ?? null, kind: KIND_OF[st.tab] as "formula", title: title.trim() || fallback, note, inputs: st as unknown as Record<string, unknown>, results });
+          if ("error" in r) { setMsg({ tone: "danger", text: r.error ?? "No se pudo guardar." }); return; }
+          setMsg({ tone: "primary", text: patient ? `Guardado en el expediente de ${patient.name}.` : "Guardado. Puedes asignarlo a un paciente desde «Cálculos guardados»." });
+          setTitle(""); setNote("");
+          onSaved(st.tab === "fuerza" ? { id: r.id, date: new Date().toISOString().slice(0, 10), week: st.strength } : null);
+        })}>{pending ? "Guardando…" : patient ? "Guardar en el expediente" : "Guardar cálculo"}</Button>
+      </div>
+      {msg && <div className="mt-2"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+    </section>
+  );
+}
+
+/** Resultados legibles de la pestaña visible (lo que se muestra en el expediente y en la lista de guardados). */
+export function summarize(st: CalcState, customFormulas: CalcConfig["formulas"] = []): { label: string; value: string }[] {
+  const { sex, w, h, age } = st, ok = w > 0 && h > 0, out: { label: string; value: string }[] = [];
+  const add = (label: string, value: string | number | null | undefined) => { if (value !== null && value !== undefined && value !== "" && !(typeof value === "number" && !Number.isFinite(value))) out.push({ label, value: String(value) }); };
+  switch (st.tab) {
+    case "cuerpo": {
+      if (ok) { add("IMC", `${bmi(w, h)} kg/m²`); add("Peso ideal (Lorentz)", `${idealWeight.lorentz(h, sex)} kg`); }
+      const f = st.f;
+      const dw = f.biceps && f.triceps && f.subescapular && f.suprailiaco ? durninWomersleyDensity(f.biceps + f.triceps + f.subescapular + f.suprailiaco, age, sex) : 0;
+      const jpKeys = sex === "M" ? (["pecho", "abdominal", "muslo"] as const) : (["triceps", "suprailiaco", "muslo"] as const);
+      const jp = jpKeys.every((k) => f[k]) ? jacksonPollock3Density(jpKeys.reduce((a, k) => a + f[k], 0), age, sex) : 0;
+      if (dw) add("% grasa (Durnin-Womersley, Siri)", `${siri(dw)} %`);
+      if (jp) add("% grasa (Jackson-Pollock 3, Siri)", `${siri(jp)} %`);
+      if (st.waist) add("Cintura", `${st.waist} cm`);
+      if (st.waist && h) add("Índice cintura-estatura", waistHeightRatio(st.waist, h));
+      if (st.waist && st.hip) add("Índice cintura-cadera", waistHipRatio(st.waist, st.hip));
+      break;
+    }
+    case "energia": {
+      const input = { weightKg: w, heightCm: h, age, sex, leanKg: st.lean || undefined };
+      const get = (g: number) => totalEnergy({ geb: g, activity: st.fa, stress: st.fe, etaPct: st.eta });
+      add("Factores", `FA ${st.fa} · FE ${st.fe} · ETA ${st.eta} %`);
+      for (const k of Object.keys(energyFormulas) as EnergyFormula[]) { const v = basalEnergy(k, input); if (Number.isFinite(v)) add(energyFormulas[k].label, `GEB ${v} · GET ${get(v)} kcal`); }
+      for (const c of customFormulas) { try { const v = Math.round(evaluateFormula(c.expression, { peso: w, talla: h, edad: age, mlg: st.lean || undefined, hombre: sex === "M" ? 1 : 0, mujer: sex === "F" ? 1 : 0 })); if (Number.isFinite(v)) add(`${c.name} (propia)`, `GEB ${v} · GET ${get(v)} kcal`); } catch { /* falta un dato */ } }
+      break;
+    }
+    case "macros": {
+      const d = describeMacros(st.ms, st.kcal, w);
+      add("Energía", `${st.kcal} kcal`);
+      for (const r of d.rows) add({ protein: "Proteína", fat: "Lípidos", carbs: "Hidratos de carbono" }[r.key], `${r.pct} % · ${r.g} g · ${r.gkg} g/kg`);
+      break;
+    }
+    case "ejercicio": {
+      const fcmax = maxHeartRate.tanaka(age);
+      add("FC máxima (Tanaka)", `${fcmax} lpm`);
+      for (const z of heartRateZones(fcmax, st.rest)) add(`Zona ${z.zone} · ${z.label}`, `${z.minHr}–${z.maxHr} lpm`);
+      add("Gasto de la sesión", `${metKcal(st.met, w, st.min)} kcal (${st.met} MET, ${st.min} min)`);
+      break;
+    }
+    case "fuerza": {
+      const s = weekSummary(st.strength);
+      if (s.best.length) add("Semana", `${s.trainingDays} ${s.trainingDays === 1 ? "día" : "días"} · ${s.totalSets} series · ${s.totalVolume.toLocaleString("es-MX")} kg de volumen`);
+      for (const b of s.best) add(`1RM ${b.name}`, `${b.oneRm} kg`);
+      break;
+    }
+    case "somatotipo": {
+      if (ok && Object.values(st.so).every((v) => v > 0)) { const s = somatotype({ heightCm: h, weightKg: w, ...st.so }); add("Somatotipo", `${s.endo} – ${s.meso} – ${s.ecto}`); add("Clasificación", s.label); }
+      break;
+    }
+    case "embarazo": {
+      const pre = st.preW && h ? bmi(st.preW, h) : 0;
+      if (pre) { const g = pregnancyPlan(pre, st.preW, st.week); add("IMC pregestacional", `${pre} (${g.category})`); add("Ganancia total recomendada", `${g.totalGain[0]}–${g.totalGain[1]} kg`); add(`Semana ${st.week}: ganancia esperada`, `${g.expectedGainNow[0]}–${g.expectedGainNow[1]} kg`); add("Energía adicional", `+${g.extraKcal} kcal/día`); if (st.nowW) add("Ganancia actual", `${r1(st.nowW - st.preW)} kg`); }
+      break;
+    }
+    case "deporte": {
+      const t = athleteTargets(w, st.load, st.goal), water = waterNeeds(w);
+      add("Hidratos de carbono", `${t.carbs.g[0]}–${t.carbs.g[1]} g (${t.carbs.gkg[0]}–${t.carbs.gkg[1]} g/kg)`);
+      add("Proteína", `${t.protein.g[0]}–${t.protein.g[1]} g (${t.protein.gkg[0]}–${t.protein.gkg[1]} g/kg)`);
+      add("Lípidos", `${t.fat.g[0]}–${t.fat.g[1]} g`);
+      add("Agua base", `${water[0]}–${water[1]} ml/día`);
+      break;
+    }
+    case "manual": {
+      const id = st.explorer.id, def = id ? FORMULA_BY_ID[id] : null;
+      if (def) { const r = runFormula(def.id, { sexo: sex, peso: w, talla: h, edad: age, ...st.explorer.values }); if (r.result) add(def.label, `${r.result.display ?? `${r.result.value} ${r.result.unit}`.trim()}${r.result.interpretation ? ` · ${r.result.interpretation}` : ""}`); }
+      break;
+    }
+  }
+  return out;
 }
 
 /** Somatocarta simplificada: X = ecto − endo, Y = 2·meso − (endo + ecto). */
