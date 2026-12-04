@@ -6,7 +6,7 @@ import {
   durninWomersleyDensity, energyFormulas, evaluateFormula, heartRateZones, idealWeight, jacksonPollock3Density, maxHeartRate, metKcal,
   pregnancyPlan, PREGNANCY_GAIN, siri, somatotype, totalEnergy, TRAINING_LOADS, waistHeightRatio,
   waistHipRatio, waistScale, waterNeeds, whrScale, WHTR_SCALE, type AthleteGoal, type EnergyFormula, type MacroState, type Sex, type TrainingLoad,
-  describeMacros,
+  applySportMidpoints, DEFAULT_GKG, describeMacros, gkgFromPct, pctFromGkg, solveGkg, type GkgState,
 } from "@/lib/nutrition";
 import { FORMULA_BY_ID, FORMULAS, runFormula, type Values } from "@/lib/nutrition/registry";
 import { parseWeek, weekSummary, type StrengthWeek } from "@/lib/nutrition/strength";
@@ -14,6 +14,7 @@ import { StrengthWeekPlanner, type StrengthRecord } from "@/components/strength-
 import { loadPatientForCalc, saveCalculation } from "./actions";
 import { Formula, FormulaCard, Frac } from "@/components/formula";
 import { MacroStudio, NumField, type CustomMacroPreset } from "@/components/studio/macro-studio";
+import { MacroGkgStudio, MacroModeToggle, type MacroMode } from "@/components/studio/macro-gkg-studio";
 import { FormulaExplorer, type ExplorerState } from "@/components/formula-explorer";
 
 const TABS = [
@@ -35,7 +36,7 @@ export type CalcConfig = {
 export type CalcState = {
   tab: Tab; sex: Sex; w: number; h: number; age: number;
   waist: number; hip: number; f: { biceps: number; triceps: number; subescapular: number; suprailiaco: number; pecho: number; abdominal: number; muslo: number };
-  lean: number; fa: number; fe: number; eta: number; kcal: number; ms: MacroState;
+  lean: number; fa: number; fe: number; eta: number; kcal: number; ms: MacroState; mmode: MacroMode; gk: GkgState;
   rest: number; met: number; min: number;
   so: { triceps: number; subscapular: number; supraspinale: number; calfSkinfold: number; humerus: number; femur: number; armFlexed: number; calf: number };
   preW: number; week: number; nowW: number; load: TrainingLoad; goal: AthleteGoal;
@@ -45,6 +46,7 @@ const DEFAULT: CalcState = {
   tab: "manual", sex: "F", w: 70, h: 165, age: 30,
   waist: 0, hip: 0, f: { biceps: 0, triceps: 0, subescapular: 0, suprailiaco: 0, pecho: 0, abdominal: 0, muslo: 0 },
   lean: 0, fa: 1.375, fe: 1, eta: 10, kcal: 1800, ms: { pct: { protein: 20, fat: 30, carbs: 50 }, locks: { protein: null, fat: null, carbs: null } },
+  mmode: "porcentaje", gk: DEFAULT_GKG,
   rest: 65, met: 5, min: 30,
   so: { triceps: 0, subscapular: 0, supraspinale: 0, calfSkinfold: 0, humerus: 0, femur: 0, armFlexed: 0, calf: 0 },
   preW: 60, week: 20, nowW: 0, load: "moderado", goal: "mantener",
@@ -56,6 +58,7 @@ function restore(v: unknown): CalcState {
   const o = (v && typeof v === "object" ? v : {}) as Partial<CalcState>;
   return {
     ...DEFAULT, ...o, f: { ...DEFAULT.f, ...o.f }, so: { ...DEFAULT.so, ...o.so }, ms: o.ms?.pct ? o.ms : DEFAULT.ms,
+    mmode: o.mmode === "gkg" ? "gkg" : "porcentaje", gk: o.gk?.gkg ? { ...DEFAULT_GKG, ...o.gk } : DEFAULT_GKG,
     tab: TABS.some((t) => t.key === o.tab) ? (o.tab as Tab) : DEFAULT.tab,
     explorer: { id: o.explorer?.id, values: (o.explorer?.values ?? {}) as Values }, strength: parseWeek(o.strength),
   };
@@ -293,7 +296,14 @@ export function Calculator({ config }: { config: CalcConfig }) {
       {tab === "macros" && (
         <Card title="Distribución de macronutrientes">
           <div className="mb-4 max-w-40"><Num label="Energía" unit="kcal" value={kcal} onChange={setKcal} step={50} max={8000} /></div>
-          <MacroStudio kcal={kcal} weightKg={w} value={ms} onChange={setMs} customPresets={config.macroPresets} />
+          <div className="mb-4"><MacroModeToggle mode={st.mmode} onChange={(m) => {
+            if (m === st.mmode) return;
+            const refKg = st.gk.ref === "mlg" && lean > 0 ? lean : w;
+            up(m === "gkg" ? { mmode: m, gk: gkgFromPct(ms, kcal, refKg, st.gk) } : { mmode: m, ms: pctFromGkg(solveGkg(st.gk, kcal, refKg)) });
+          }} /></div>
+          {st.mmode === "gkg"
+            ? <MacroGkgStudio value={st.gk} onChange={(v) => up({ gk: v })} targetKcal={kcal} weightKg={w} leanKg={lean > 0 ? lean : undefined} />
+            : <MacroStudio kcal={kcal} weightKg={w} value={ms} onChange={setMs} customPresets={config.macroPresets} />}
         </Card>
       )}
 
@@ -431,6 +441,7 @@ export function Calculator({ config }: { config: CalcConfig }) {
                 <Field label="Carga de entrenamiento"><Select value={load} onChange={(e) => setLoad(e.target.value as TrainingLoad)}>{TRAINING_LOADS.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}</Select></Field>
                 <Field label="Objetivo"><Select value={goal} onChange={(e) => setGoal(e.target.value as AthleteGoal)}>{ATHLETE_GOALS.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}</Select></Field>
                 <p className="text-xs text-muted">Rangos de consenso ISSN / ACSM. Individualiza según deporte, fase de la temporada y tolerancia.</p>
+                <Button type="button" variant="secondary" onClick={() => up({ tab: "macros", mmode: "gkg", gk: applySportMidpoints({ ...st.gk, load, goal }) })}>Distribuir en gramos por kilo</Button>
               </div>
             </Card>
             <Card title={`Requerimientos para ${w} kg`}>
@@ -511,6 +522,12 @@ export function summarize(st: CalcState, customFormulas: CalcConfig["formulas"] 
       break;
     }
     case "macros": {
+      if (st.mmode === "gkg") {
+        const refKg = st.gk.ref === "mlg" && st.lean > 0 ? st.lean : w, g = solveGkg(st.gk, st.kcal, refKg);
+        add("Energía", `${g.energy} kcal${st.gk.rest ? "" : " (suma de macros)"}`);
+        for (const r of g.rows) add({ protein: "Proteína", fat: "Lípidos", carbs: "Hidratos de carbono" }[r.key], `${r.gkg} g/kg · ${r.g} g · ${r.pct} %${r.isRest ? " (resto)" : ""}`);
+        break;
+      }
       const d = describeMacros(st.ms, st.kcal, w);
       add("Energía", `${st.kcal} kcal`);
       for (const r of d.rows) add({ protein: "Proteína", fat: "Lípidos", carbs: "Hidratos de carbono" }[r.key], `${r.pct} % · ${r.g} g · ${r.gkg} g/kg`);

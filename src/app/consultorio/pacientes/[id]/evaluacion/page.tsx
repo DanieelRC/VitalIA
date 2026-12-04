@@ -118,7 +118,7 @@ export default async function Evaluacion({ params, searchParams }: { params: Pro
                     <Link href={`/consultorio/formulas?calc=${c.id}`} className="font-semibold hover:text-primary">{c.title}</Link>
                     <Badge tone="info">{KIND_LABEL[c.kind as string] ?? c.kind}</Badge>
                     <span className="text-xs text-muted">{fmtDate(c.created_at)}</span>
-                    {c.kind === "energia" && <Link href={`/consultorio/pacientes/${id}/plan/nuevo?calc=${c.id}`} className="ml-auto text-xs font-semibold text-primary">Usar en un plan nuevo</Link>}
+                    {(c.kind === "energia" || c.kind === "macros") && <Link href={`/consultorio/pacientes/${id}/plan/nuevo?calc=${c.id}`} className="ml-auto text-xs font-semibold text-primary">Usar en un plan nuevo</Link>}
                   </div>
                   {res.length > 0 && <dl className="mt-1 grid gap-x-4 text-xs sm:grid-cols-2">{res.slice(0, 8).map((r) => <div key={r.label} className="flex justify-between gap-2"><dt className="text-muted">{r.label}</dt><dd className="tabular text-right font-medium">{r.value}</dd></div>)}</dl>}
                   {c.note && <p className="mt-1 text-xs">{c.note}</p>}

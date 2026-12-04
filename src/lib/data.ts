@@ -23,7 +23,7 @@ export const getCustomFields = cache(async (): Promise<CustomField[]> => {
 export type MealPlan = {
   id: string; patient_id: string; name: string; status: "borrador" | "activo" | "archivado"; start_date: string | null;
   energy: Record<string, number | string>; kcal_target: number;
-  macros: { mode?: string; protein_pct?: number; fat_pct?: number; carbs_pct?: number; protein_gkg?: number; fat_gkg?: number; protein_g: number; fat_g: number; carbs_g: number; locks?: Record<string, "pct" | "g" | null> };
+  macros: { mode?: string; protein_pct?: number; fat_pct?: number; carbs_pct?: number; protein_gkg?: number; fat_gkg?: number; carbs_gkg?: number; rest?: string | null; ref?: string; load?: string; goal?: string; protein_g: number; fat_g: number; carbs_g: number; locks?: Record<string, "pct" | "g" | null> };
   meals: { name: string; kcal_pct: number; equivalents: Record<string, number> }[];
   end_date?: string | null;
   menu: { day: number; meal: number; recipe_id?: string | null; text?: string }[];

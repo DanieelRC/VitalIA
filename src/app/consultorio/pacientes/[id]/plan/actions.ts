@@ -18,7 +18,9 @@ const planSchema = z.object({
   macros: z.object({
     mode: z.enum(["porcentaje", "gkg"]),
     protein_pct: z.number().optional(), fat_pct: z.number().optional(), carbs_pct: z.number().optional(),
-    protein_gkg: z.number().optional(), fat_gkg: z.number().optional(),
+    protein_gkg: z.number().optional(), fat_gkg: z.number().optional(), carbs_gkg: z.number().optional(),
+    rest: z.enum(["protein", "fat", "carbs"]).nullable().optional(), ref: z.enum(["peso", "mlg"]).optional(),
+    load: z.string().max(20).optional(), goal: z.string().max(20).optional(),
     protein_g: z.number(), fat_g: z.number(), carbs_g: z.number(),
     locks: z.record(z.enum(["protein", "fat", "carbs"]), z.enum(["pct", "g"]).nullable()).optional(),
   }),

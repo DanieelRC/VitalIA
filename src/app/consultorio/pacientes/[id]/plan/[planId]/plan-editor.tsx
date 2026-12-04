@@ -3,13 +3,14 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button, Card, Field, Input, Select, Textarea, cn } from "@/components/ui";
 import {
-  activityFactors, adequacy, basalEnergy, describeMacros, energyFormulas, evaluateFormula, mealDistributionPresets, pctOf, rescaleForKcal,
-  sumCounts, totalEnergy, totalsFromEquivalents, waterNeeds, type EnergyFormula, type Group, type Lock, type MacroState,
+  activityFactors, adequacy, ATHLETE_GOALS, basalEnergy, DEFAULT_GKG, describeMacros, gkgFromPct, pctFromGkg, solveGkg, TRAINING_LOADS, energyFormulas, evaluateFormula, mealDistributionPresets, pctOf, rescaleForKcal,
+  sumCounts, totalEnergy, totalsFromEquivalents, waterNeeds, type EnergyFormula, type GkgState, type Group, type Lock, type MacroState,
 } from "@/lib/nutrition";
 import type { MealPlan } from "@/lib/data";
 import { plateSegments } from "@/lib/groups";
 import { Plate } from "@/components/plate";
 import { MacroStudio, NumField, type CustomMacroPreset } from "@/components/studio/macro-studio";
+import { MacroGkgStudio, MacroModeToggle, type MacroMode } from "@/components/studio/macro-gkg-studio";
 import { EquivalentsBoard, type CustomMealPreset, type Meal } from "@/components/studio/equivalents-board";
 import { DietCalc } from "@/components/studio/diet-calc";
 import { saveMacroPreset, saveMealPreset } from "@/app/consultorio/personalizar/actions";
@@ -31,8 +32,8 @@ const fmtShort = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString
 const n = parseNum;
 const STRESS = [{ value: 1, label: "Sin estrés (1.0)" }, { value: 1.1, label: "Leve (1.1)" }, { value: 1.2, label: "Cirugía menor (1.2)" }, { value: 1.35, label: "Trauma (1.35)" }, { value: 1.5, label: "Sepsis (1.5)" }];
 
-export function PlanEditor({ patientId, planId, initial, person, groups, recipes, pathologies, aversions = [], config, energySeed }: {
-  patientId: string; planId: string | null; initial: MealPlan | null; energySeed?: Record<string, number | undefined>; person: Person; groups: Group[]; recipes: Recipe[]; pathologies: string[]; aversions?: Aversion[]; config: StudioConfig;
+export function PlanEditor({ patientId, planId, initial, person, groups, recipes, pathologies, aversions = [], config, energySeed, macroSeed }: {
+  patientId: string; planId: string | null; initial: MealPlan | null; energySeed?: Record<string, number | undefined>; macroSeed?: MealPlan["macros"]; person: Person; groups: Group[]; recipes: Recipe[]; pathologies: string[]; aversions?: Aversion[]; config: StudioConfig;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -52,7 +53,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   const [adjSign, setAdjSign] = useState<1 | -1>(Number(e.adjustment) < 0 ? -1 : 1);
   const [adjMag, setAdjMag] = useState(String(Math.abs(Number(e.adjustment) || 0)));
   const adjKcal = adjSign * Math.abs(n(adjMag));
-  const [manualKcal, setManualKcal] = useState(e.manual ? String(initial?.kcal_target) : "");
+  const [manualKcal, setManualKcal] = useState(e.manual ? String(e.manual_kcal || initial?.kcal_target) : "");
   // Agua prescrita (ml/día). Vacío = sugerencia de 35 ml/kg; el paciente la ve como su meta diaria.
   const [water, setWater] = useState(e.agua_ml ? String(e.agua_ml) : "");
 
@@ -69,7 +70,8 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
   const geb = chosen.v;
   const toGet = (g: number) => totalEnergy({ geb: g, activity, stress, etaPct: eta, adjustment: adjKcal });
   const get = Number.isFinite(geb) ? toGet(geb) : 0;
-  const kcal = manualKcal ? n(manualKcal) : get;
+  // Energía del paso 1 (GET o manual). En g/kg sin «resto», la energía del plan es la suma de los macros.
+  const energyKcal = manualKcal ? n(manualKcal) : get;
   const waterMl = Math.round(Math.min(8000, Math.max(500, n(water) || waterNeeds(n(weight))[1] || 2000)));
   const maxGeb = Math.max(...allGeb.map((f) => (Number.isFinite(f.v) ? f.v : 0)), 1);
   const actOptions = [...activityFactors, ...config.factors.filter((f) => f.kind === "actividad").map((f) => ({ value: Number(f.value), label: `${f.label} (${Number(f.value)})` }))];
@@ -77,7 +79,7 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
 
   // ---- Macros (deslizadores con candados) ----
   const [ms, setMs] = useState<MacroState>(() => {
-    const m0 = initial?.macros, k = Number(initial?.kcal_target) || 0;
+    const m0 = initial?.macros ?? macroSeed, k = Number(initial?.kcal_target) || 0;
     // Un plan puede venir sin macros (plantilla, copiloto: `{}`): nunca se calcula con valores ausentes (NaN)
     const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
     const hasG = m0 && k && [m0.protein_g, m0.fat_g, m0.carbs_g].every((g) => num(g) !== undefined);
@@ -88,13 +90,39 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
     return { pct: { protein: r(pct.protein), fat: r(pct.fat), carbs: r(pct.carbs) }, locks: { protein: l.protein ?? null, fat: l.fat ?? null, carbs: l.carbs ?? null } };
   });
   // Si cambia la energía, los macros fijados en gramos conservan sus gramos y el resto se reacomoda
-  const [prevKcal, setPrevKcal] = useState(kcal);
-  if (!Object.is(prevKcal, kcal)) { // Object.is: NaN no provoca un ciclo infinito de renders
-    setPrevKcal(kcal);
-    if (kcal > 0 && prevKcal > 0) setMs(rescaleForKcal(ms, prevKcal, kcal));
+  const [prevKcal, setPrevKcal] = useState(energyKcal);
+  if (!Object.is(prevKcal, energyKcal)) { // Object.is: NaN no provoca un ciclo infinito de renders
+    setPrevKcal(energyKcal);
+    if (energyKcal > 0 && prevKcal > 0) setMs(rescaleForKcal(ms, prevKcal, energyKcal));
   }
-  const md = describeMacros(ms, kcal, n(weight));
-  const macros = { protein_g: md.rows[0].g, fat_g: md.rows[1].g, carbs_g: md.rows[2].g };
+  const md = describeMacros(ms, energyKcal, n(weight));
+
+  // ---- Macros en g/kg (deporte) ----
+  const [mode, setMode] = useState<MacroMode>((initial?.macros ?? macroSeed)?.mode === "gkg" ? "gkg" : "porcentaje");
+  const [gk, setGk] = useState<GkgState>(() => {
+    const m0 = initial?.macros ?? macroSeed;
+    if (m0?.mode !== "gkg") return DEFAULT_GKG;
+    const g = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : d);
+    return {
+      gkg: { protein: g(m0.protein_gkg, DEFAULT_GKG.gkg.protein), fat: g(m0.fat_gkg, DEFAULT_GKG.gkg.fat), carbs: g(m0.carbs_gkg, DEFAULT_GKG.gkg.carbs) },
+      rest: m0.rest === null ? null : m0.rest === "protein" || m0.rest === "carbs" ? m0.rest : "fat",
+      ref: m0.ref === "mlg" ? "mlg" : "peso",
+      load: TRAINING_LOADS.some((l) => l.key === m0.load) ? (m0.load as GkgState["load"]) : DEFAULT_GKG.load,
+      goal: ATHLETE_GOALS.some((l) => l.key === m0.goal) ? (m0.goal as GkgState["goal"]) : DEFAULT_GKG.goal,
+    };
+  });
+  const refKg = gk.ref === "mlg" && n(lean) > 0 ? n(lean) : n(weight);
+  const gs = solveGkg(gk, energyKcal, refKg);
+  const changeMode = (m: MacroMode) => {
+    if (m === mode) return;
+    if (m === "gkg") setGk(gkgFromPct(ms, energyKcal, refKg, { ...gk, rest: gk.rest }));
+    else if (gs.energy > 0) setMs(pctFromGkg(gs));
+    setMode(m);
+  };
+  const kcal = mode === "gkg" ? gs.energy : energyKcal;
+  const macros = mode === "gkg"
+    ? { protein_g: gs.rows[0].g, fat_g: gs.rows[1].g, carbs_g: gs.rows[2].g }
+    : { protein_g: md.rows[0].g, fat_g: md.rows[1].g, carbs_g: md.rows[2].g };
 
   // ---- Tiempos y equivalentes ----
   const [meals, setMeals] = useState<Meal[]>(initial?.meals ?? mealDistributionPresets[2].meals.map((m) => ({ ...m, equivalents: {} })));
@@ -138,13 +166,17 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
 
   const save = () => {
     setMsg(null);
-    if (!md.balanced) { setMsg({ tone: "danger", text: `Los macronutrientes suman ${md.sum} %. Ajusta la distribución para que sume 100 % antes de guardar.` }); return; }
+    if (mode === "gkg" && gs.overflowKcal) { setMsg({ tone: "danger", text: `Proteína e hidratos superan la energía del plan por ${gs.overflowKcal} kcal. Baja algún g/kg o sube la energía.` }); return; }
+    if (mode === "gkg" && kcal < 300) { setMsg({ tone: "danger", text: "La energía del plan quedó por debajo de 300 kcal. Revisa los g/kg y el peso." }); return; }
+    if (mode === "porcentaje" && !md.balanced) { setMsg({ tone: "danger", text: `Los macronutrientes suman ${md.sum} %. Ajusta la distribución para que sume 100 % antes de guardar.` }); return; }
     start(async () => {
       const res = await savePlan(patientId, planId, {
         name, status, start_date: startDate || null, end_date: endDate || null,
-        energy: { formula, formula_label: chosen.label, weight: n(weight), height: n(height), age: n(age), lean: n(lean), activity, stress, eta_pct: eta, adjustment: adjKcal, geb: Number.isFinite(geb) ? geb : 0, get, manual: manualKcal ? 1 : 0, agua_ml: waterMl },
+        energy: { formula, formula_label: chosen.label, weight: n(weight), height: n(height), age: n(age), lean: n(lean), activity, stress, eta_pct: eta, adjustment: adjKcal, geb: Number.isFinite(geb) ? geb : 0, get, manual: manualKcal ? 1 : 0, manual_kcal: manualKcal ? n(manualKcal) : 0, agua_ml: waterMl },
         kcal_target: Math.round(kcal),
-        macros: { mode: "porcentaje", protein_pct: ms.pct.protein, fat_pct: ms.pct.fat, carbs_pct: ms.pct.carbs, protein_gkg: md.rows[0].gkg, fat_gkg: md.rows[1].gkg, ...macros, locks: ms.locks },
+        macros: mode === "gkg"
+          ? { mode: "gkg", protein_pct: gs.rows[0].pct, fat_pct: gs.rows[1].pct, carbs_pct: gs.rows[2].pct, protein_gkg: gs.rows[0].gkg, fat_gkg: gs.rows[1].gkg, carbs_gkg: gs.rows[2].gkg, ...macros, rest: gk.rest, ref: gk.ref, load: gk.load, goal: gk.goal }
+          : { mode: "porcentaje", protein_pct: ms.pct.protein, fat_pct: ms.pct.fat, carbs_pct: ms.pct.carbs, protein_gkg: md.rows[0].gkg, fat_gkg: md.rows[1].gkg, carbs_gkg: md.rows[2].gkg, ...macros, locks: ms.locks },
         meals: meals.map((m) => ({ ...m, equivalents: Object.fromEntries(Object.entries(m.equivalents).filter(([, v]) => v > 0)) })),
         menu: menu.filter((x) => x.meal < meals.length), recommendations: recs || null,
       });
@@ -205,9 +237,10 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
           <div>
             <div className="rounded-2xl bg-field p-4 text-field-fg">
               <p className="text-xs text-field-muted">{manualKcal ? "Energía manual" : chosen.label}</p>
-              <p className="tabular font-display text-4xl font-extrabold tracking-tight">{Math.round(kcal)} <span className="text-base font-semibold text-field-muted">kcal/día</span></p>
+              <p className="tabular font-display text-4xl font-extrabold tracking-tight">{Math.round(energyKcal)} <span className="text-base font-semibold text-field-muted">kcal/día</span></p>
               {!manualKcal && <p className="formula mt-2 text-[13px] text-field-muted">GET = {Number.isFinite(geb) ? geb : "—"} × {activity} × {stress} + {eta} % GEB {adjKcal ? `${adjKcal > 0 ? "+" : "−"} ${Math.abs(adjKcal)}` : ""}</p>}
-              <p className="tabular mt-1 text-xs text-field-muted">{n(weight) > 0 ? `${(kcal / n(weight)).toFixed(1)} kcal/kg` : ""}</p>
+              <p className="tabular mt-1 text-xs text-field-muted">{n(weight) > 0 ? `${(energyKcal / n(weight)).toFixed(1)} kcal/kg` : ""}</p>
+              {Math.round(kcal) !== Math.round(energyKcal) && <p className="mt-2 rounded-lg bg-field-fg/10 px-2 py-1 text-xs">El plan usa <b>{Math.round(kcal)} kcal</b>: la suma de los macros en g/kg (paso 2).</p>}
             </div>
             <p className="mb-1.5 mt-4 text-xs font-semibold uppercase tracking-wide text-muted">Comparar fórmulas (GEB → GET)</p>
             <div role="radiogroup" aria-label="Fórmula de gasto energético" className="grid gap-1">
@@ -230,8 +263,14 @@ export function PlanEditor({ patientId, planId, initial, person, groups, recipes
       </Card>
 
       <Card title={<Step n={2}>Distribución de macronutrientes</Step>}>
-        <MacroStudio kcal={kcal} weightKg={n(weight)} value={ms} onChange={setMs} customPresets={config.macroPresets}
-          onSavePreset={(pname) => savePreset(() => saveMacroPreset({ name: pname, protein_pct: ms.pct.protein, fat_pct: ms.pct.fat, carbs_pct: ms.pct.carbs }), "Distribución guardada en tus distribuciones.")} />
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <MacroModeToggle mode={mode} onChange={changeMode} />
+          <span className="text-xs text-muted">{mode === "gkg" ? "Para deportistas: proteína e hidratos en gramos por kilo." : "Distribución clásica en porcentaje de la energía."}</span>
+        </div>
+        {mode === "gkg"
+          ? <MacroGkgStudio value={gk} onChange={setGk} targetKcal={energyKcal} weightKg={n(weight)} leanKg={n(lean) > 0 ? n(lean) : undefined} />
+          : <MacroStudio kcal={energyKcal} weightKg={n(weight)} value={ms} onChange={setMs} customPresets={config.macroPresets}
+              onSavePreset={(pname) => savePreset(() => saveMacroPreset({ name: pname, protein_pct: ms.pct.protein, fat_pct: ms.pct.fat, carbs_pct: ms.pct.carbs }), "Distribución guardada en tus distribuciones.")} />}
       </Card>
 
       <Card title={<Step n={3}>Tiempos de comida y equivalentes</Step>}>
